@@ -58,7 +58,7 @@ public interface SageModeConfig extends Config
 
 	enum Appearance
 	{
-		GHOSTLY_TWIN("Ghostly twin of me"),
+		GHOSTLY_TWIN("Ghostly twin (experimental)"),
 		WIZARD("Wizard NPC");
 
 		private final String label;
@@ -78,12 +78,12 @@ public interface SageModeConfig extends Config
 	@ConfigItem(
 			keyName = "appearance",
 			name = "Appearance",
-			description = "Ghostly twin: a copy of your character wearing the full Ghostly set. Wizard NPC: uses the NPC ID below.",
+			description = "Wizard NPC: uses the NPC ID below. Ghostly twin: an experimental copy of your character in the Ghostly set; it may not display correctly yet.",
 			position = 5
 	)
 	default Appearance appearance()
 	{
-		return Appearance.GHOSTLY_TWIN;
+		return Appearance.WIZARD;
 	}
 
 	@ConfigItem(
