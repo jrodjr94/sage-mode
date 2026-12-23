@@ -43,6 +43,9 @@ import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.MenuEntryAdded;
+import net.runelite.api.events.PostMenuSort;
+import net.runelite.api.MenuEntry;
+import net.runelite.api.Perspective;
 import net.runelite.client.game.chatbox.ChatboxTextMenuInput;
 import net.runelite.api.widgets.WidgetModelType;
 import net.runelite.api.KeyCode;
@@ -774,13 +777,14 @@ public class SageModePlugin extends Plugin
 			return;
 		}
 		Tile tile = client.getSelectedSceneTile();
-		if (tile == null || !tile.getWorldLocation().equals(sageWorld))
+		boolean onHisTile = tile != null && tile.getWorldLocation().equals(sageWorld);
+		if (!onHisTile && !mouseOverSage())
 		{
 			return;
 		}
 
 		// The chosen left-click (or shift-click) option is added last, so it sits on top
-		SageModeConfig.ClickOption top = client.isKeyPressed(KeyCode.KC_SHIFT) ? config.shiftClickOption() : config.leftClickOption();
+		SageModeConfig.ClickOption top = topOption();
 		for (SageModeConfig.ClickOption option : new SageModeConfig.ClickOption[]{
 			SageModeConfig.ClickOption.DISMISS, SageModeConfig.ClickOption.EXAMINE, SageModeConfig.ClickOption.TALK})
 		{
@@ -790,6 +794,68 @@ public class SageModePlugin extends Plugin
 			}
 		}
 		addMenuOption(top);
+	}
+
+	private SageModeConfig.ClickOption topOption()
+	{
+		return client.isKeyPressed(KeyCode.KC_SHIFT) ? config.shiftClickOption() : config.leftClickOption();
+	}
+
+	/**
+	 * True when the mouse is over the Sage's body, not just his tile: the game only reports the tile
+	 * under the cursor, and his head and robes stand over the tiles behind him.
+	 */
+	private boolean mouseOverSage()
+	{
+		if (sage == null || !sage.isActive() || sageWorld == null)
+		{
+			return false;
+		}
+		net.runelite.api.Point mouse = client.getMouseCanvasPosition();
+		LocalPoint local = LocalPoint.fromWorld(client, sageWorld);
+		if (mouse == null || local == null)
+		{
+			return false;
+		}
+		Polygon ground = Perspective.getCanvasTilePoly(client, local);
+		Model model = sage.getModel();
+		int height = model != null ? model.getModelHeight() : 200;
+		net.runelite.api.Point top = Perspective.localToCanvas(client, local, sageWorld.getPlane(), height);
+		if (ground == null || top == null)
+		{
+			return false;
+		}
+		Rectangle feet = ground.getBounds();
+		int width = Math.max(12, feet.width * 2 / 3);
+		Rectangle body = new Rectangle(feet.x + (feet.width - width) / 2, Math.min(top.getY(), feet.y), width,
+			feet.y + feet.height - Math.min(top.getY(), feet.y));
+		return body.contains(mouse.getX(), mouse.getY());
+	}
+
+	/** Keeps the chosen left-click option on top, even when other things share the spot under the mouse. */
+	@Subscribe
+	public void onPostMenuSort(PostMenuSort event)
+	{
+		if (client.isMenuOpen() || sage == null || !sage.isActive())
+		{
+			return;
+		}
+		MenuEntry[] entries = client.getMenuEntries();
+		String wanted = topOption().toString();
+		for (int i = entries.length - 1; i >= 0; i--)
+		{
+			if (NAME.equals(entries[i].getTarget()) && wanted.equals(entries[i].getOption()))
+			{
+				if (i != entries.length - 1)
+				{
+					MenuEntry chosen = entries[i];
+					System.arraycopy(entries, i + 1, entries, i, entries.length - 1 - i);
+					entries[entries.length - 1] = chosen;
+					client.setMenuEntries(entries);
+				}
+				return;
+			}
+		}
 	}
 
 	private void addMenuOption(SageModeConfig.ClickOption option)
