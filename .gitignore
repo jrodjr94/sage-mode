@@ -8,3 +8,6 @@ nbactions.xml
 nb-configuration.xml
 nbproject/
 *.class
+# Wiki builder download cache
+tools/wiki-builder/.cache/
+__pycache__/

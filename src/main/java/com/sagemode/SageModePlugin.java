@@ -1,5 +1,6 @@
 package com.sagemode;
 
+import com.google.gson.Gson;
 import com.google.inject.Provides;
 import java.awt.Rectangle;
 import java.awt.BasicStroke;
@@ -9,8 +10,14 @@ import java.awt.Polygon;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.awt.event.MouseEvent;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
+import java.util.zip.GZIPInputStream;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
@@ -71,7 +78,12 @@ public class SageModePlugin extends Plugin
 	@Inject private ClientToolbar clientToolbar;
 	@Inject private EventBus eventBus;
 
+	@Inject private Gson gson;
+	@Inject private ScheduledExecutorService executor;
+
 	private NavigationButton navButton;
+	private volatile SageKnowledge knowledge;
+	private volatile boolean knowledgeLoading;
 
 	private RuneLiteObject sage;
 	private WorldPoint sageWorld;
@@ -135,6 +147,9 @@ public class SageModePlugin extends Plugin
 		keyManager.registerKeyListener(hotkeyListener);
 		spawnPending = config.spawnOnLogin();
 
+		knowledgeLoading = true;
+		executor.submit(this::loadKnowledge); // read the wiki file off the client thread
+
 		SageModePanel panel = new SageModePanel(
 			() -> clientThread.invokeLater(this::summonAndTalk),
 			this::openSettings);
@@ -155,7 +170,37 @@ public class SageModePlugin extends Plugin
 		keyManager.unregisterKeyListener(hotkeyListener);
 		clientToolbar.removeNavigation(navButton);
 		navButton = null;
+		knowledge = null;
 		clientThread.invoke(this::despawn);
+	}
+
+	// ---------- Wiki knowledge ----------
+
+	/** Loads knowledge.json.gz, built from the OSRS Wiki by tools/wiki-builder. */
+	private void loadKnowledge()
+	{
+		try (InputStream raw = SageModePlugin.class.getResourceAsStream("knowledge.json.gz"))
+		{
+			if (raw == null)
+			{
+				log.debug("No knowledge file bundled; run tools/wiki-builder to create one");
+				return;
+			}
+			try (Reader reader = new InputStreamReader(new GZIPInputStream(raw), StandardCharsets.UTF_8))
+			{
+				SageKnowledge loaded = new SageKnowledge(gson.fromJson(reader, SageKnowledge.Data.class));
+				knowledge = loaded;
+				log.debug("Sage Mode loaded {} wiki entries", loaded.size());
+			}
+		}
+		catch (Exception ex)
+		{
+			log.warn("Sage Mode couldn't load its knowledge file", ex);
+		}
+		finally
+		{
+			knowledgeLoading = false;
+		}
 	}
 
 	// ---------- Sidebar ----------
@@ -495,7 +540,7 @@ public class SageModePlugin extends Plugin
 				.setOption("Examine")
 				.setTarget(NAME)
 				.setType(MenuAction.RUNELITE)
-				.onClick(e -> chat("A wise old wizard. He seems to know a lot about the world."));
+				.onClick(e -> chat(examineText()));
 
 		// Added last, so it becomes the left-click option
 		client.createMenuEntry(-1)
@@ -521,7 +566,44 @@ public class SageModePlugin extends Plugin
 			chat(NAME + ": Speak up, adventurer!");
 			return;
 		}
-		chat(NAME + ": " + StarterKnowledge.answer(question));
+
+		String answer = null;
+		SageKnowledge wiki = knowledge;
+		if (StarterKnowledge.isGreeting(question))
+		{
+			answer = StarterKnowledge.answer(question);
+		}
+		else if (wiki != null)
+		{
+			answer = wiki.answer(question);
+		}
+		else if (knowledgeLoading)
+		{
+			answer = "One moment, I'm still unrolling my scrolls. Ask me again shortly.";
+		}
+
+		if (answer == null)
+		{
+			answer = StarterKnowledge.answer(question); // small built-in list, then "I don't know"
+		}
+		chat(NAME + ": " + escapeTags(answer));
+	}
+
+	private String examineText()
+	{
+		SageKnowledge wiki = knowledge;
+		if (wiki == null)
+		{
+			return "A wise old wizard. He seems to know a lot about the world.";
+		}
+		return "A wise old wizard. His " + wiki.size() + " scrolls come from the " + wiki.source()
+			+ " (CC BY-NC-SA 3.0).";
+	}
+
+	/** Wiki text could contain < or >, which the chatbox would treat as formatting tags. */
+	private static String escapeTags(String text)
+	{
+		return text.replace("<", "<lt>").replace(">", "<gt>");
 	}
 
 	private void chat(String message)
@@ -550,10 +632,15 @@ public class SageModePlugin extends Plugin
 				{"99", "Level 99 takes 13,034,431 experience. You can keep earning up to 200 million."},
 		};
 
+		static boolean isGreeting(String question)
+		{
+			return question.toLowerCase().trim().matches("(hi|hello|hey|yo|sup|greetings)\\b.*");
+		}
+
 		static String answer(String question)
 		{
 			String q = question.toLowerCase();
-			if (q.matches(".*\\b(hi|hello|hey|yo|sup)\\b.*"))
+			if (isGreeting(question))
 			{
 				return "Greetings, traveller! Ask me of places, folk, items or quests.";
 			}
