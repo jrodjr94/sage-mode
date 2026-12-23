@@ -43,6 +43,9 @@ import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.MenuEntryAdded;
+import net.runelite.client.game.chatbox.ChatboxTextMenuInput;
+import net.runelite.api.widgets.WidgetModelType;
+import net.runelite.api.KeyCode;
 import net.runelite.api.kit.KitType;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
@@ -454,6 +457,10 @@ public class SageModePlugin extends Plugin
 		{
 			hiddenBySetting = false;
 			despawn();
+			if (chatboxPanelManager.getCurrentInput() instanceof SageDialogue)
+			{
+				chatboxPanelManager.close();
+			}
 			chat(Say.pick("Sage Aldric fades away as you walk off. Click the button to call him back.",
 				"You wander off, and Sage Aldric drifts away. Summon him again any time.",
 				"Sage Aldric waves goodbye as you leave. Click the button to bring him back.",
@@ -495,7 +502,7 @@ public class SageModePlugin extends Plugin
 		{
 			despawn();
 		}
-		openPrompt();
+		talk();
 	}
 
 	private void summon()
@@ -772,31 +779,130 @@ public class SageModePlugin extends Plugin
 			return;
 		}
 
+		// The chosen left-click (or shift-click) option is added last, so it sits on top
+		SageModeConfig.ClickOption top = client.isKeyPressed(KeyCode.KC_SHIFT) ? config.shiftClickOption() : config.leftClickOption();
+		for (SageModeConfig.ClickOption option : new SageModeConfig.ClickOption[]{
+			SageModeConfig.ClickOption.DISMISS, SageModeConfig.ClickOption.EXAMINE, SageModeConfig.ClickOption.TALK})
+		{
+			if (option != top)
+			{
+				addMenuOption(option);
+			}
+		}
+		addMenuOption(top);
+	}
+
+	private void addMenuOption(SageModeConfig.ClickOption option)
+	{
 		client.createMenuEntry(-1)
-				.setOption("Dismiss")
+				.setOption(option.toString())
 				.setTarget(NAME)
 				.setType(MenuAction.RUNELITE)
 				.onClick(e -> {
-					despawn();
-					chat(Say.pick("Sage Aldric vanishes in a puff of smoke.", "With a swirl of his robes, Sage Aldric is gone.",
-						"Sage Aldric bows and fades from view.", "Poof! Sage Aldric disappears."));
+					switch (option)
+					{
+						case DISMISS:
+							despawn();
+							chatboxPanelManager.close();
+							chat(Say.pick("Sage Aldric vanishes in a puff of smoke.", "With a swirl of his robes, Sage Aldric is gone.",
+								"Sage Aldric bows and fades from view.", "Poof! Sage Aldric disappears."));
+							break;
+						case EXAMINE:
+							chat(examineText());
+							break;
+						default:
+							talk();
+					}
 				});
-
-		client.createMenuEntry(-1)
-				.setOption("Examine")
-				.setTarget(NAME)
-				.setType(MenuAction.RUNELITE)
-				.onClick(e -> chat(examineText()));
-
-		// Added last, so it becomes the left-click option
-		client.createMenuEntry(-1)
-				.setOption("Talk-to")
-				.setTarget(NAME)
-				.setType(MenuAction.RUNELITE)
-				.onClick(e -> openPrompt());
 	}
 
 	// ---------- Conversation ----------
+
+	/** Starts a conversation: the NPC-style dialogue, or just the question prompt if that's turned off. */
+	private void talk()
+	{
+		if (config.useDialogue())
+		{
+			startDialogue();
+		}
+		else
+		{
+			openPrompt();
+		}
+	}
+
+	// ---------- NPC-style dialogue ----------
+
+	private SageDialogue.Speaker sageSpeaker()
+	{
+		return config.appearance() == SageModeConfig.Appearance.GHOSTLY_TWIN
+			? new SageDialogue.Speaker(NAME, WidgetModelType.LOCAL_PLAYER_CHATHEAD, -1, true)
+			: new SageDialogue.Speaker(NAME, WidgetModelType.NPC_CHATHEAD, config.npcModelId(), true);
+	}
+
+	/** Sage Aldric says something, a page at a time, then {@code after} runs (on the client thread). */
+	private void sageSays(String text, Runnable after)
+	{
+		chatboxPanelManager.openInput(new SageDialogue(chatboxPanelManager, sageSpeaker(), escapeTags(text),
+			() -> clientThread.invokeLater(after)));
+	}
+
+	private void startDialogue()
+	{
+		String name = accountTools == null ? null : accountTools.playerName();
+		String you = name == null || name.isEmpty() ? "traveller" : name;
+		sageSays(Say.pick(
+			"Greetings, traveller! What brings you to an old sage today?",
+			"Ah, " + you + "! Good to see you. How can I help?",
+			"Well met, " + you + ". My scrolls are at your service.",
+			"Hello there! Ask me anything about Gielinor, I've read nearly every scroll in it.",
+			"Greetings, " + you + ". Seeking wisdom, gold, or a good fight?",
+			"Ah, a visitor! Sit, sit. What would you like to know?"), this::showOptions);
+	}
+
+	private void showOptions()
+	{
+		ChatboxTextMenuInput menu = chatboxPanelManager.openTextMenuInput("Select an option");
+		if (conversation.hasSuggestions())
+		{
+			menu.option("Show me the way.", () -> clientThread.invokeLater(() -> answerInDialogue("take me there")));
+		}
+		else
+		{
+			menu.option("I need help.", () -> clientThread.invokeLater(() -> answerInDialogue("help")));
+		}
+		menu.option("Money makers?", () -> clientThread.invokeLater(() -> answerInDialogue("how do i make money")))
+			.option("What should I kill?", () -> clientThread.invokeLater(() -> answerInDialogue("what should i kill")))
+			.option("I have a question...", () -> clientThread.invokeLater(this::askInDialogue))
+			.option("Goodbye.", () -> clientThread.invokeLater(() -> sageSays(Say.pick(
+				"Farewell, traveller. Safe journeys!", "Go well, and mind the Wilderness.",
+				"Until next time. My scrolls aren't going anywhere.", "Good luck out there, adventurer!",
+				"Off you go then. Call me whenever you need me."), chatboxPanelManager::close)))
+			.build();
+	}
+
+	private void askInDialogue()
+	{
+		chatboxPanelManager.openTextInput("Ask Sage Aldric:")
+				.onDone((Consumer<String>) question -> clientThread.invokeLater(() -> {
+					if (question == null || question.trim().isEmpty())
+					{
+						showOptions();
+					}
+					else
+					{
+						answerInDialogue(question);
+					}
+				}))
+				.build();
+	}
+
+	private void answerInDialogue(String question)
+	{
+		sageSays(answerTo(question), this::showOptions);
+	}
+
+	// ---------- Typed questions ----------
 
 	private void openPrompt()
 	{
@@ -806,6 +912,12 @@ public class SageModePlugin extends Plugin
 	}
 
 	private void reply(String question)
+	{
+		chat(NAME + ": " + escapeTags(answerTo(question)));
+	}
+
+	/** The Sage's answer to a question, starting or stopping navigation when asked. */
+	private String answerTo(String question)
 	{
 		SageChat.Reply reply = conversation.respond(question, knowledge, knowledgeLoading);
 		String answer = reply.text;
@@ -818,7 +930,7 @@ public class SageModePlugin extends Plugin
 			String stopped = navigator.stop();
 			answer = stopped != null ? stopped : Say.pick("I'm not guiding you anywhere right now.", "There's no path to clear, traveller.", "We weren't headed anywhere!");
 		}
-		chat(NAME + ": " + escapeTags(answer));
+		return answer;
 	}
 
 	private String examineText()

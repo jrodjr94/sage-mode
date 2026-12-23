@@ -394,6 +394,12 @@ class SageChat
 		this.meaning = meaning;
 	}
 
+	/** True right after the Sage recommended places he can guide you to. */
+	boolean hasSuggestions()
+	{
+		return !suggestedPlaces.isEmpty();
+	}
+
 	/** Forget the conversation, for example after logging out. */
 	void reset()
 	{

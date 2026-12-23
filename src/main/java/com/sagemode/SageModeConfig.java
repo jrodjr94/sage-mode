@@ -109,4 +109,57 @@ public interface SageModeConfig extends Config
 	{
 		return 1559; // the Air wizard
 	}
+
+	@ConfigItem(
+			keyName = "useDialogue",
+			name = "Talk in a dialogue box",
+			description = "Sage Aldric talks like a game NPC, with his portrait in the chatbox, Space to continue and a list of options. Turn off to just type a question and read the answer in chat.",
+			position = 8
+	)
+	default boolean useDialogue()
+	{
+		return true;
+	}
+
+	enum ClickOption
+	{
+		TALK("Talk-to"),
+		EXAMINE("Examine"),
+		DISMISS("Dismiss");
+
+		private final String label;
+
+		ClickOption(String label)
+		{
+			this.label = label;
+		}
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	@ConfigItem(
+			keyName = "leftClickOption",
+			name = "Left-click option",
+			description = "What happens when you left-click Sage Aldric",
+			position = 9
+	)
+	default ClickOption leftClickOption()
+	{
+		return ClickOption.TALK;
+	}
+
+	@ConfigItem(
+			keyName = "shiftClickOption",
+			name = "Shift-click option",
+			description = "What happens when you hold Shift and left-click Sage Aldric",
+			position = 10
+	)
+	default ClickOption shiftClickOption()
+	{
+		return ClickOption.DISMISS;
+	}
 }

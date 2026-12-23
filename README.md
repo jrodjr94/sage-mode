@@ -7,7 +7,10 @@ A RuneLite plugin featuring **Sage Aldric**, a client-side wizard who answers yo
 - Type `::sage` followed by a question in the chatbox (e.g. `::sage where is hans`) to ask without opening the prompt
 - Appearance: any NPC's look (the Air wizard by default), or an experimental ghostly twin of your character
 - He only appears on a walkable tile next to you, and only you can see him
-- Right-click his tile to Talk-to, Examine or Dismiss him
+- Talk to him like a game NPC: his portrait appears in the chatbox, Space (or a click) continues, and you pick from
+  options such as "Money makers?", "What should I kill?" or "I have a question..." (turn off "Talk in a dialogue box"
+  to type questions and read answers in chat instead)
+- Click him to Talk-to; choose what left-click and shift-click do in the settings (Talk-to, Examine or Dismiss)
 - Say "take me to Lumbridge" and he shows you the way: with the [Shortest Path](https://github.com/Skretzo/shortest-path) plugin installed he hands it the destination for a full route (teleports included), otherwise he places an arrow on your minimap. Say "stop" to clear it.
 
 ## Talking to the Sage
