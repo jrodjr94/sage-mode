@@ -94,6 +94,6 @@ public interface SageModeConfig extends Config
 	)
 	default int npcModelId()
 	{
-		return 7258; // a Shade (Catacombs of Kourend version)
+		return 6740; // a Shade (Stronghold of Security version)
 	}
 }
