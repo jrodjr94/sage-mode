@@ -49,7 +49,7 @@ CATEGORIES = {
     "npc": ["Non-player characters"],
     "monster": ["Monsters"],
     "item": ["Items"],
-    "place": ["Cities", "Towns", "Villages", "Dungeons", "Guilds", "Minigames"],
+    "place": ["Settlements", "Dungeons", "Guilds", "Minigames"],
 }
 
 # Which fields to keep from each infobox
