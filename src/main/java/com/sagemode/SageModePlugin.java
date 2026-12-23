@@ -266,6 +266,8 @@ public class SageModePlugin extends Plugin
 			chat(NAME + ": " + arrived);
 		}
 
+		leaveIfPlayerWalkedAway();
+
 		if (spawnPending && client.getLocalPlayer() != null)
 		{
 			spawnPending = false;
@@ -358,6 +360,25 @@ public class SageModePlugin extends Plugin
 	}
 
 	// ---------- Summoning ----------
+
+	/** Sage Aldric vanishes once the player walks too far from him (or changes floor). */
+	private void leaveIfPlayerWalkedAway()
+	{
+		int limit = config.despawnDistance();
+		Player player = client.getLocalPlayer();
+		if (limit <= 0 || sage == null || sageWorld == null || player == null)
+		{
+			return;
+		}
+		WorldPoint here = player.getWorldLocation();
+		boolean tooFar = here.getPlane() != sageWorld.getPlane() || here.distanceTo2D(sageWorld) > limit;
+		if (tooFar)
+		{
+			hiddenBySetting = false;
+			despawn();
+			chat("Sage Aldric fades away as you walk off. Click the button to call him back.");
+		}
+	}
 
 	/** The floating button: summons the Sage if he's away, dismisses him if he's here. */
 	private void toggleSage()

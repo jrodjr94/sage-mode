@@ -6,6 +6,7 @@ import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.Keybind;
+import net.runelite.client.config.Range;
 
 @ConfigGroup(SageModeConfig.GROUP)
 public interface SageModeConfig extends Config
@@ -54,6 +55,18 @@ public interface SageModeConfig extends Config
 	default boolean spawnOnLogin()
 	{
 		return false;
+	}
+
+	@Range(min = 0, max = 50)
+	@ConfigItem(
+			keyName = "despawnDistance",
+			name = "Leave when you walk away",
+			description = "Sage Aldric vanishes when you're this many tiles away from him. 0 means he stays until dismissed.",
+			position = 7
+	)
+	default int despawnDistance()
+	{
+		return 10;
 	}
 
 	enum Appearance
