@@ -29,14 +29,15 @@ class SageNavigator
 
 	/**
 	 * Shortest Path settings switched off on free-to-play worlds, where members transport can't be used.
-	 * Home teleport, boats and ships stay on. Standard spell teleports are off too, because
-	 * Shortest Path can't tell members spells (Camelot, Ardougne...) from free ones.
+	 * Spell teleports, home teleport, boats and ships stay on. Shortest Path has no members check of its
+	 * own, but most members spells need members quests, so free players rarely see them. Camelot
+	 * Teleport (45 Magic, no quest) can still slip through.
 	 */
 	private static final String[] MEMBERS_ONLY_TRANSPORT = {
 		"useAgilityShortcuts", "useCanoes", "useCharterShips", "useFairyRings", "useGnomeGliders",
 		"useGrappleShortcuts", "useHotAirBalloons", "useMagicCarpets", "useMagicMushtrees", "useMinecarts",
 		"useQuetzals", "useSeasonalTransports", "useSpiritTrees", "useTeleportationLevers",
-		"useTeleportationMinigames", "useTeleportationPortals", "useTeleportationSpells", "useWildernessObelisks",
+		"useTeleportationMinigames", "useTeleportationPortals", "useWildernessObelisks",
 		"usePoh", "usePohFairyRing", "usePohObelisk", "usePohSpiritTree", "useSailingMoves",
 	};
 
@@ -115,16 +116,18 @@ class SageNavigator
 			Map<String, Object> data = new HashMap<>();
 			data.put("target", points); // Shortest Path picks the quickest of these to reach
 			boolean freeWorld = !client.getWorldType().contains(WorldType.MEMBERS);
+			Map<String, Object> overrides = new HashMap<>();
+			// Let routes start with a bank trip, e.g. to take out runes for a teleport
+			overrides.put("includeBankPath", true);
 			if (freeWorld)
 			{
-				Map<String, Object> overrides = new HashMap<>();
 				for (String key : MEMBERS_ONLY_TRANSPORT)
 				{
 					overrides.put(key, false);
 				}
 				overrides.put("useTeleportationItems", "None"); // teleport tabs and jewellery are members-only
-				data.put("config", overrides);
 			}
+			data.put("config", overrides);
 			eventBus.post(new PluginMessage(SHORTEST_PATH, "path", data));
 			usingShortestPath = true;
 			String spots = points.size() > 1 ? " (the quickest of the " + points.size() + " spots I know)" : "";
