@@ -957,9 +957,39 @@ class SageChat
 			String worth = value > 0 ? " Worth about " + String.format("%,d", value) + " coins." : "";
 			return (where.equals("equipment") ? "You're wearing: " : "In your " + where + ": ") + join(names, 10) + "." + worth;
 		}
+		// "how do I make money?" and "what should I kill for money?" -> a plan that fits the player
+		if (MONEY_PLAN.matcher(text).find())
+		{
+			String combatMoney = suggestMonsters(knowledge, "for money", true);
+			return SageGuides.moneyPlan(toolbox, combatMoney);
+		}
+		Matcher training = TRAINING.matcher(text);
+		if (training.find())
+		{
+			String skill = null;
+			for (int g = 1; g <= training.groupCount() && skill == null; g++)
+			{
+				skill = training.group(g);
+			}
+			// a level range like "1 to 10" without a skill means combat
+			if (skill != null && skill.matches("\\d+|to|from|up|it|them|my|the"))
+			{
+				skill = null;
+			}
+			if (skill == null)
+			{
+				Matcher named = SKILL_NAME.matcher(text);
+				skill = named.find() ? named.group(1) : null;
+			}
+			String plan = SageGuides.trainingPlan(toolbox, skill);
+			if (plan != null)
+			{
+				return plan;
+			}
+		}
 		if (KILL_SUGGESTION.matcher(text).find())
 		{
-			return suggestMonsters(knowledge, text);
+			return suggestMonsters(knowledge, text, false);
 		}
 		if (TRAIN_SUGGESTION.matcher(text).find())
 		{
@@ -1041,6 +1071,22 @@ class SageChat
 		return null;
 	}
 
+	private static final Pattern MONEY_PLAN = p(
+		"\\b(make|making|earn|earning|get|getting) (some |more |good |quick |easy )?(money|gp|gold|cash|coins|bank)\\b"
+			+ "|\\bmoney ?making\\b|\\b(get|become) rich\\b|\\bneed (some )?(money|gp|cash|gold)\\b"
+			+ "|\\b(kill|do|fight|farm) for (money|gp|profit|cash|gold)\\b|\\b(best|good|easy) (money|gp)\\b"
+			+ "|\\bmoney (method|methods|maker|makers)\\b|\\bhow (do|can|should) i (get|make) (money|gp|gold)\\b");
+	private static final Pattern TRAINING = p(
+		"\\bhow (?:do|should|can|would) i (?:train|level|get better at|improve|raise) (?:my )?([a-z]+)"
+			+ "|\\bhow to (?:train|level) (?:my )?([a-z]+)"
+			+ "|\\bwhere (?:should|do|can) i (?:train|level) (?:my )?([a-z]+)"
+			+ "|\\btrain(?:ing)? (?:guide|spot|spots|method|methods|route|plan) for (?:my )?([a-z]+)"
+			+ "|\\bbest (?:way|place|spot) to (?:train|level) (?:my )?([a-z]+)"
+			+ "|\\b([a-z]+) training (?:guide|spot|spots|route|plan|tips)\\b"
+			+ "|\\bhow (?:should|do) i train\\b|\\btrain(?:ing)? (?:from )?\\d+ ?(?:to )?\\d+");
+	private static final Pattern SKILL_NAME = p(
+		"\\b(attack|strength|defence|hitpoints|ranged|magic|prayer|fishing|woodcutting|mining|cooking|firemaking"
+			+ "|smithing|crafting|runecraft|melee|combat)\\b");
 	private static final Pattern MONEY_GOAL = p("\\b(money|gp|gold|profit|profitable|loot|drops|cash|coins|rich|moneymaking|money making)\\b");
 	private static final Pattern XP_GOAL = p("\\b(xp|experience|level up|leveling|levelling|train|training|exp)\\b");
 	private static final Pattern WILDERNESS_OK = p("\\b(wilderness|pvp|risky|dangerous)\\b");
@@ -1051,7 +1097,7 @@ class SageChat
 	 * on free worlds, not bosses or in the Wilderness unless asked, closer ones first. "For money" ranks
 	 * by drop value at Grand Exchange prices; "for xp" by hitpoints.
 	 */
-	private String suggestMonsters(SageKnowledge knowledge, String text)
+	private String suggestMonsters(SageKnowledge knowledge, String text, boolean compact)
 	{
 		int combat = toolbox.combatLevel();
 		Integer slayer = toolbox.level("Slayer");
@@ -1104,6 +1150,10 @@ class SageChat
 		}
 		if (fits.isEmpty())
 		{
+			if (compact)
+			{
+				return null;
+			}
 			if (bossesOk)
 			{
 				return "No boss suits you yet at combat level " + combat + ". Train up a little and ask me again!";
@@ -1165,6 +1215,10 @@ class SageChat
 		}
 		lastTopic = fits.get(0);
 		lastFact = Fact.WHERE;
+		if (compact)
+		{
+			return "Fights that pay at your level: " + join(names, 3) + ".";
+		}
 
 		String goal = money ? " for money" : xp ? " for xp" : "";
 		String notes = members ? "" : " Free-to-play only, since you're on a free world.";

@@ -1,0 +1,352 @@
+package com.sagemode;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Sage Aldric's progression advice: money-making methods and training routes that suit the player's
+ * levels and world type. The routes are commonly used, well-established spots; prices come live from
+ * the Grand Exchange through the {@link SageChat.Toolbox}.
+ */
+final class SageGuides
+{
+	private SageGuides()
+	{
+	}
+
+	// ================================================================ Money methods (gathering and skilling)
+
+	/** A way to make money without fighting: what to do, the level needed, and what you sell. */
+	private static final class MoneyMethod
+	{
+		final String what;
+		final String skill;   // null if no level needed
+		final int level;
+		final boolean members;
+		final String sells;   // item priced on the Grand Exchange
+		final String where;
+
+		MoneyMethod(String what, String skill, int level, boolean members, String sells, String where)
+		{
+			this.what = what;
+			this.skill = skill;
+			this.level = level;
+			this.members = members;
+			this.sells = sells;
+			this.where = where;
+		}
+	}
+
+	private static final MoneyMethod[] MONEY = {
+		new MoneyMethod("Collecting cowhides", null, 1, false, "Cowhide", "the cow fields east of Lumbridge"),
+		new MoneyMethod("Killing chickens for feathers", null, 1, false, "Feather", "the chicken pens around Lumbridge"),
+		new MoneyMethod("Mining iron ore", "Mining", 15, false, "Iron ore", "Al Kharid or the south-east Varrock mine"),
+		new MoneyMethod("Fly fishing trout and salmon", "Fishing", 20, false, "Raw salmon", "Barbarian Village"),
+		new MoneyMethod("Mining coal", "Mining", 30, false, "Coal", "the Barbarian Village mine"),
+		new MoneyMethod("Chopping willow logs", "Woodcutting", 30, false, "Willow logs", "Draynor Village"),
+		new MoneyMethod("Telegrabbing Wines of Zamorak", "Magic", 33, false, "Wine of zamorak", "the Chaos Temple near Goblin Village"),
+		new MoneyMethod("Catching lobsters", "Fishing", 40, false, "Raw lobster", "Musa Point on Karamja"),
+		new MoneyMethod("Harpooning swordfish", "Fishing", 50, false, "Raw swordfish", "Musa Point on Karamja"),
+		new MoneyMethod("Chopping yew logs", "Woodcutting", 60, false, "Yew logs", "Edgeville or Falador"),
+		new MoneyMethod("Picking flax", null, 1, true, "Flax", "the flax field south of Seers' Village"),
+		new MoneyMethod("Spinning flax into bow strings", "Crafting", 10, true, "Bow string", "the spinning wheel in Seers' Village"),
+	};
+
+	// ================================================================ Training routes
+
+	/** One stretch of a training route: levels from-to, what to do, and where. */
+	private static final class Step
+	{
+		final int from;
+		final int to;
+		final String what;
+		final String where;
+
+		Step(int from, int to, String what, String where)
+		{
+			this.from = from;
+			this.to = to;
+			this.what = what;
+			this.where = where;
+		}
+	}
+
+	private static final Step[] MELEE_FREE = {
+		new Step(1, 10, "kill chickens and cows", "around Lumbridge"),
+		new Step(10, 20, "fight goblins and Al Kharid warriors", "east of Lumbridge and in Al Kharid palace"),
+		new Step(20, 30, "fight barbarians or flesh crawlers", "in Barbarian Village or the Stronghold of Security"),
+		new Step(30, 40, "fight hill giants", "in Edgeville Dungeon (a brass key gives a shortcut)"),
+		new Step(40, 60, "fight moss giants", "in the Varrock Sewers"),
+		new Step(60, 99, "fight ogress warriors", "at Corsair Cove, after The Corsair Curse"),
+	};
+	private static final Step[] MELEE_MEMBERS = {
+		new Step(1, 40, "fight sand crabs", "on the Hosidius coast in Great Kourend"),
+		new Step(40, 60, "fight sand crabs or ammonite crabs", "in Hosidius, or on Fossil Island after Bone Voyage"),
+		new Step(60, 99, "do Slayer tasks or the Nightmare Zone", "(any Slayer master; the Nightmare Zone in Yanille needs several quests)"),
+	};
+	private static final Step[] FISHING = {
+		new Step(1, 20, "net shrimp and anchovies", "in Lumbridge Swamp or Draynor Village"),
+		new Step(20, 40, "fly fish trout and salmon (fly fishing rod and feathers)", "at Barbarian Village"),
+		new Step(40, 99, "catch lobsters with a lobster pot", "at Musa Point on Karamja"),
+	};
+	private static final Step[] WOODCUTTING = {
+		new Step(1, 15, "chop regular trees", "almost anywhere, e.g. around Lumbridge"),
+		new Step(15, 30, "chop oak trees", "in Draynor Village or west of Varrock"),
+		new Step(30, 60, "chop willow trees", "in Draynor Village"),
+		new Step(60, 99, "chop yew trees", "in Edgeville or Falador"),
+	};
+	private static final Step[] MINING = {
+		new Step(1, 15, "mine copper and tin", "in Lumbridge Swamp or the south-east Varrock mine"),
+		new Step(15, 99, "mine iron ore, dropping it for speed", "in Al Kharid or the south-east Varrock mine"),
+	};
+	private static final Step[] COOKING = {
+		new Step(1, 99, "cook the fish you catch, moving up as your Fishing grows", "on a range, like the one in Lumbridge Castle"),
+	};
+	private static final Step[] FIREMAKING = {
+		new Step(1, 15, "burn regular logs", "in any open space, like the Grand Exchange"),
+		new Step(15, 30, "burn oak logs", "in any open space"),
+		new Step(30, 99, "burn willow logs (maple logs from 45 on members)", "in any open space"),
+	};
+	private static final Step[] SMITHING = {
+		new Step(1, 99, "smelt bars and smith items, starting with bronze and moving up a metal as you can",
+			"at the Al Kharid or Edgeville furnace and the west Varrock anvils"),
+	};
+	private static final Step[] PRAYER = {
+		new Step(1, 99, "bury bones; big bones from hill giants give much faster xp", ""),
+	};
+	private static final Step[] CRAFTING = {
+		new Step(1, 20, "make leather items from tanned cowhides", "(the tanner is in Al Kharid)"),
+		new Step(20, 99, "make gold jewellery, then gem jewellery", "at the Edgeville or Al Kharid furnace"),
+	};
+	private static final Step[] RUNECRAFT = {
+		new Step(1, 99, "craft runes from rune essence (Rune Mysteries unlocks Runecraft)", "starting at the Air altar south of Falador"),
+	};
+
+	// ================================================================ Milestones
+
+	/** Gear milestones for Attack (weapons) and Defence (armour). */
+	private static final Object[][] MILESTONES = {
+		{5, "steel"}, {10, "black"}, {20, "mithril"}, {30, "adamant"}, {40, "rune"}, {60, "dragon"},
+	};
+
+	// ================================================================ Answers
+
+	/** "How do I make money?" for this player: what they can do now, plus what to train next. */
+	static String moneyPlan(SageChat.Toolbox toolbox, String combatSuggestion)
+	{
+		int combat = toolbox.combatLevel();
+		boolean members = toolbox.membersWorld();
+
+		List<String> methods = new ArrayList<>();
+		List<long[]> order = new ArrayList<>();
+		for (int i = 0; i < MONEY.length; i++)
+		{
+			MoneyMethod m = MONEY[i];
+			if (m.members && !members)
+			{
+				continue;
+			}
+			Integer have = m.skill == null ? null : toolbox.level(m.skill);
+			if (m.skill != null && (have == null || have < m.level))
+			{
+				continue;
+			}
+			order.add(new long[]{i, toolbox.priceOf(m.sells)});
+		}
+		order.sort((a, b) -> Long.compare(b[1], a[1])); // best-selling first
+		for (long[] o : order.subList(0, Math.min(3, order.size())))
+		{
+			MoneyMethod m = MONEY[(int) o[0]];
+			String price = o[1] > 0 ? ", about " + String.format("%,d", o[1]) + " gp each" : "";
+			methods.add(m.what + " (" + m.where + price + ")");
+		}
+
+		StringBuilder out = new StringBuilder();
+		if (combat < 20)
+		{
+			out.append("At combat level ").append(combat)
+				.append(", big monsters and bosses are a way off, so start simple. ");
+		}
+		if (!methods.isEmpty())
+		{
+			out.append("Money you can make now: ").append(String.join("; ", methods)).append(". ");
+		}
+		if (combat >= 20 && combatSuggestion != null)
+		{
+			out.append(combatSuggestion).append(' ');
+		}
+		out.append(nextMilestone(toolbox));
+		if (!members)
+		{
+			out.append(" (Free-to-play only, since you're on a free world.)");
+		}
+		return out.toString().trim();
+	}
+
+	/** The next gear milestone, and the training spot for the player's current melee level. */
+	static String nextMilestone(SageChat.Toolbox toolbox)
+	{
+		int attack = levelOf(toolbox, "Attack");
+		int strength = levelOf(toolbox, "Strength");
+		int defence = levelOf(toolbox, "Defence");
+		int lowest = Math.min(attack, defence);
+		for (Object[] m : MILESTONES)
+		{
+			int level = (int) m[0];
+			if (lowest < level && (!"dragon".equals(m[1]) || toolbox.membersWorld()))
+			{
+				Step step = stepFor(toolbox.membersWorld() ? MELEE_MEMBERS : MELEE_FREE, lowest);
+				return "Next goal: Attack and Defence " + level + " for " + m[1] + " gear (you're at " + attack
+					+ " Attack, " + strength + " Strength, " + defence + " Defence)."
+					+ (step != null ? " To get there, " + phrase(step) + "." : "");
+			}
+		}
+		if (!toolbox.membersWorld())
+		{
+			return "You can wear rune, the best free-to-play gear. Raise Strength and Hitpoints for faster kills.";
+		}
+		return "Your melee stats are strong. Slayer tasks are a great next step for both xp and money.";
+	}
+
+	/** "How do I train fishing?" -> the spot for the player's level, and the next one. Null if unknown skill. */
+	static String trainingPlan(SageChat.Toolbox toolbox, String skillWord)
+	{
+		String skill = normaliseSkill(skillWord);
+		Step[] route;
+		String note = "";
+		boolean members = toolbox.membersWorld();
+		switch (skill)
+		{
+			case "Attack":
+			case "Strength":
+			case "Defence":
+			case "Hitpoints":
+			case "Combat":
+				route = members ? MELEE_MEMBERS : MELEE_FREE;
+				break;
+			case "Ranged":
+				route = members ? MELEE_MEMBERS : MELEE_FREE;
+				note = " Use a bow or crossbow, and keep some distance.";
+				break;
+			case "Magic":
+				route = members ? MELEE_MEMBERS : MELEE_FREE;
+				note = " Cast your strongest strike or bolt spell; alchemy and teleports add xp too.";
+				break;
+			case "Fishing":
+				route = FISHING;
+				break;
+			case "Woodcutting":
+				route = WOODCUTTING;
+				break;
+			case "Mining":
+				route = MINING;
+				break;
+			case "Cooking":
+				route = COOKING;
+				break;
+			case "Firemaking":
+				route = FIREMAKING;
+				break;
+			case "Smithing":
+				route = SMITHING;
+				break;
+			case "Prayer":
+				route = PRAYER;
+				break;
+			case "Crafting":
+				route = CRAFTING;
+				break;
+			case "Runecraft":
+				route = RUNECRAFT;
+				break;
+			default:
+				return null;
+		}
+
+		int level = skill.equals("Combat")
+			? Math.min(levelOf(toolbox, "Attack"), Math.min(levelOf(toolbox, "Strength"), levelOf(toolbox, "Defence")))
+			: levelOf(toolbox, skill);
+		Step now = stepFor(route, level);
+		Step next = null;
+		for (Step s : route)
+		{
+			if (now != null && s.from >= now.to)
+			{
+				next = s;
+				break;
+			}
+		}
+		String name = skill.equals("Combat") ? "combat" : skill;
+		StringBuilder out = new StringBuilder();
+		out.append("For ").append(name).append(" at level ").append(level).append(": ");
+		if (now != null)
+		{
+			out.append(phrase(now)).append(now.to < 99 ? " until " + now.to : "").append(".");
+		}
+		if (next != null)
+		{
+			out.append(" From ").append(next.from).append(", ").append(phrase(next)).append(".");
+		}
+		out.append(note);
+		if (route == MELEE_FREE || route == MELEE_MEMBERS)
+		{
+			out.append(members ? "" : " (Free-to-play spots, since you're on a free world.)");
+		}
+		return out.toString();
+	}
+
+	/** Words like "att", "melee" or "fishing" -> a skill name, "Combat" for general fighting. */
+	static String normaliseSkill(String word)
+	{
+		String w = word == null ? "" : word.toLowerCase(Locale.ROOT).trim();
+		switch (w)
+		{
+			case "":
+			case "combat":
+			case "melee":
+			case "fighting":
+			case "stats":
+			case "my stats":
+			case "my account":
+			case "account":
+				return "Combat";
+			case "defense":
+				return "Defence";
+			case "runecrafting":
+				return "Runecraft";
+			case "range":
+				return "Ranged";
+			case "mage":
+				return "Magic";
+			case "hp":
+				return "Hitpoints";
+			default:
+				return w.isEmpty() ? "Combat" : Character.toUpperCase(w.charAt(0)) + w.substring(1);
+		}
+	}
+
+	/** "fight hill giants in Edgeville Dungeon" */
+	private static String phrase(Step step)
+	{
+		return step.where.isEmpty() ? step.what : step.what + " " + step.where;
+	}
+
+	private static Step stepFor(Step[] route, int level)
+	{
+		for (Step s : route)
+		{
+			if (level >= s.from && level < s.to)
+			{
+				return s;
+			}
+		}
+		return route.length == 0 ? null : route[route.length - 1];
+	}
+
+	private static int levelOf(SageChat.Toolbox toolbox, String skill)
+	{
+		Integer level = toolbox.level(skill);
+		return level == null ? 1 : level;
+	}
+}
