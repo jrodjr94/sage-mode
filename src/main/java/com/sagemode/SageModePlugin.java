@@ -353,10 +353,30 @@ public class SageModePlugin extends Plugin
 	@Subscribe
 	public void onCommandExecuted(CommandExecuted event)
 	{
-		if (event.getCommand().equalsIgnoreCase("sage"))
+		if (!event.getCommand().equalsIgnoreCase("sage"))
 		{
-			summonAndTalk();
+			return;
 		}
+		String[] words = event.getArguments();
+		if (words == null || words.length == 0)
+		{
+			summonAndTalk(); // plain ::sage opens the question prompt
+			return;
+		}
+
+		// ::sage where is hans -> ask straight away, no prompt
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		hiddenBySetting = false;
+		if (config.showNpc() && (sage == null || !sage.isActive()))
+		{
+			summon();
+		}
+		String question = String.join(" ", words);
+		chat("You: " + escapeTags(question));
+		reply(question);
 	}
 
 	// ---------- Summoning ----------

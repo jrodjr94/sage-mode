@@ -4,6 +4,7 @@ A RuneLite plugin featuring **Sage Aldric**, a client-side wizard who answers yo
 
 - Floating wizard button (hold Alt and drag to move): click to summon Sage Aldric and ask a question, click again to dismiss him
 - A hotkey (Alt+S by default) to summon him and ask a question
+- Type `::sage` followed by a question in the chatbox (e.g. `::sage where is hans`) to ask without opening the prompt
 - Appearance: any NPC's look (a Shade by default), or an experimental ghostly twin of your character
 - He only appears on a walkable tile next to you, and only you can see him
 - Right-click his tile to Talk-to, Examine or Dismiss him
