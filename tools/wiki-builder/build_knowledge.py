@@ -363,6 +363,152 @@ def parse_page(title, text):
     return fields, summary(code), drops, [list(p) for p in unique[:MAX_POINTS]], lead_text(code)
 
 
+
+# ---------------------------------------------------------------- Guides
+
+MONEY_CATEGORY = "Money making guides"
+SKILLS = ["Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Construction", "Hitpoints",
+          "Agility", "Herblore", "Thieving", "Crafting", "Fletching", "Slayer", "Hunter", "Mining", "Smithing",
+          "Fishing", "Cooking", "Firemaking", "Woodcutting", "Farming", "Sailing"]
+# Training guide pages, e.g. "Free-to-play Fishing training" and "Pay-to-play Fishing training"
+TRAINING_SUBJECTS = SKILLS + ["Melee", "Combat"]
+RANGE = re.compile(r"(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})")
+
+
+def tparam(template, *names):
+    """A template parameter by any of several names, ignoring case. Raw wikitext or None."""
+    wanted = {n.lower() for n in names}
+    for p in template.params:
+        if str(p.name).strip().lower() in wanted:
+            value = str(p.value).strip()
+            if value:
+                return value
+    return None
+
+
+def skill_levels(wikitext):
+    """{{SCP|Attack|30}} and similar -> {"Attack": 30}."""
+    levels = {}
+    for t in mwparserfromhell.parse(wikitext).filter_templates():
+        if str(t.name).strip().lower() in ("scp", "skill clickpic", "skillreq") and len(t.params) >= 2:
+            skill = str(t.params[0].value).strip().title()
+            level = re.match(r"\d+", str(t.params[1].value).strip())
+            if skill in SKILLS and level:
+                levels.setdefault(skill, int(level.group()))  # the first one is the requirement; later ones are tips
+    return levels
+
+
+def links(wikitext, limit=12):
+    """Targets of [[links]], in order, without files and categories."""
+    out = []
+    for link in mwparserfromhell.parse(wikitext).filter_wikilinks():
+        target = str(link.title).split("#")[0].strip()
+        if target and not target.lower().startswith(SKIP_LINK_PREFIXES) and target not in out:
+            out.append(target)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def number(text):
+    m = re.search(r"\d[\d,]*(?:\.\d+)?", text or "")
+    return float(m.group().replace(",", "")) if m else None
+
+
+def parse_money_guide(title, text):
+    """One money making method from a 'Money making guide/...' page: what it needs and what it makes per hour."""
+    code = mwparserfromhell.parse(text)
+    for t in code.filter_templates():
+        if not str(t.name).strip().lower().startswith("money making guide"):
+            continue
+        method = {"t": tparam(t, "activity") and clean(tparam(t, "activity")) or title.split("/", 1)[-1], "page": title}
+        members = (tparam(t, "members") or "").lower()
+        method["m"] = members.startswith("y") or "mmg/f2p" not in text.lower()
+        if members.startswith("n"):
+            method["m"] = False
+        for key, field in (("category", "c"), ("intensity", "i")):
+            value = tparam(t, key)
+            if value:
+                method[field] = clean(value)
+        skills = tparam(t, "skill", "skills")
+        if skills:
+            method["skills"] = skill_levels(skills)
+        quests = tparam(t, "quest", "quests")
+        if quests and clean(quests).lower() not in ("none", "n/a", ""):
+            method["quests"] = links(quests)
+        for key, field in (("item", "items"), ("other", "other"), ("location", "where")):
+            value = tparam(t, key)
+            if value and clean(value).lower() not in ("none", "n/a"):
+                method[field] = clean(value)[:200]
+        details = tparam(t, "details") or ""
+        if details:
+            method["s"] = summary(mwparserfromhell.parse(details), 260)
+        method["links"] = links((tparam(t, "location") or "") + " " + details + " " + (tparam(t, "other") or ""))
+        for side, field in (("input", "in"), ("output", "out")):
+            rows = []
+            for n in range(1, 30):
+                item = tparam(t, f"{side}{n}")
+                if not item:
+                    continue
+                amount = number(tparam(t, f"{side}{n}num", f"{side}{n}quantity", f"{side}{n}qty") or "1")
+                rows.append([clean(item), amount if amount is not None else 1])
+            if rows:
+                method[field] = rows
+        kph = tparam(t, "kph")
+        if kph and number(kph):
+            method["kph"] = number(kph)
+        return method if "out" in method else None
+    return None
+
+
+def parse_training_guide(title, text):
+    """A skill training guide: its sections that cover a level range, e.g. 'Levels 20-40: Fly fishing'."""
+    code = mwparserfromhell.parse(text)
+    steps = []
+    for section in code.get_sections(levels=[2, 3]):
+        headings = section.filter_headings(recursive=False)
+        if not headings:
+            continue
+        heading = clean(headings[0].title)
+        m = RANGE.search(heading)
+        if not m:
+            continue
+        body = str(section)[len(str(headings[0])):]
+        # Stop at the next sub-heading so each step has its own text
+        body = re.split(r"\n=+[^=]", body, maxsplit=1)[0]
+        text_part = summary(mwparserfromhell.parse(body), 300)
+        steps.append({"from": int(m.group(1)), "to": int(m.group(2)), "h": heading, "s": text_part,
+                      "links": links(body, 6)})
+    if not steps:
+        return None
+    members = title.lower().startswith("pay-to-play")
+    subject = re.sub(r"^(free|pay)-to-play\s+|\s+training$", "", title, flags=re.I).strip().title()
+    return {"t": title, "skill": subject, "m": members, "steps": sorted(steps, key=lambda s: s["from"])}
+
+
+def build_guides(wiki, limit):
+    print("Reading money making guides...")
+    titles = [t for t in wiki.category_pages(MONEY_CATEGORY) if t.startswith("Money making guide/")]
+    if limit:
+        titles = titles[:limit]
+    money = []
+    for title, text in wiki.page_texts(titles):
+        method = parse_money_guide(title, text)
+        if method:
+            money.append(method)
+    print(f"  {len(money)} money making methods")
+
+    print("Reading training guides...")
+    titles = [f"{kind} {subject} training" for subject in TRAINING_SUBJECTS for kind in ("Free-to-play", "Pay-to-play")]
+    training = []
+    for title, text in wiki.page_texts(titles):
+        guide = parse_training_guide(title, text)
+        if guide:
+            training.append(guide)
+    print(f"  {len(training)} training guides")
+    return money, training
+
+
 # ---------------------------------------------------------------- Build
 
 def build(kinds, limit, refresh):
@@ -455,6 +601,7 @@ def main():
 
     started = time.time()
     entries = build(kinds, args.limit, args.refresh)
+    money, training = build_guides(Wiki(refresh=args.refresh), args.limit)
 
     data = {
         "meta": {
@@ -465,6 +612,8 @@ def main():
             "count": len(entries),
         },
         "entries": entries,
+        "money": money,
+        "training": training,
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(OUTPUT, "wt", encoding="utf-8") as out:
@@ -474,7 +623,8 @@ def main():
     for e in entries:
         counts[e["k"]] = counts.get(e["k"], 0) + 1
     size_mb = OUTPUT.stat().st_size / 1_000_000
-    print(f"\nDone in {int(time.time() - started)}s: {len(entries)} entries {counts}")
+    print(f"\nDone in {int(time.time() - started)}s: {len(entries)} entries {counts}, "
+          f"{len(money)} money guides, {len(training)} training guides")
     print(f"Wrote {OUTPUT} ({size_mb:.1f} MB)")
 
 

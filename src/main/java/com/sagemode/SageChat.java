@@ -52,6 +52,9 @@ class SageChat
 
 		boolean membersWorld();
 
+		/** True if the quest is finished, false if not, null if no quest has that name. */
+		Boolean questDone(String quest);
+
 		String playerName();
 
 		String whereAmI();
@@ -645,6 +648,106 @@ class SageChat
 		return m != null && m.looksOffTopic(text, OFF_TOPIC_SCORE);
 	}
 
+	// ================================================================ Drops, for this player's world
+
+	private boolean onMembersWorld()
+	{
+		return toolbox != null && toolbox.membersWorld();
+	}
+
+	private static boolean membersOnly(SageKnowledge.Entry e)
+	{
+		String m = e == null ? null : e.field("members");
+		return m != null && m.toLowerCase(Locale.ROOT).startsWith("yes");
+	}
+
+	/** What an item drops from, or what a monster drops, leaving out what this world can't give. */
+	private String dropsAnswer(SageKnowledge.Entry e)
+	{
+		String t = e.t;
+		boolean members = onMembersWorld();
+		if ("monster".equals(e.k) && wiki != null && !wiki.dropsOf(t).isEmpty())
+		{
+			if (!members && membersOnly(e))
+			{
+				return pick(t + " only lives on members worlds, so you can't get its drops here.",
+					"You'd need a members world for " + t + ", I'm afraid. It isn't found on free worlds.");
+			}
+			List<String> drops = new ArrayList<>();
+			int skipped = 0;
+			for (String[] drop : wiki.dropsOf(t))
+			{
+				if (!members && drop.length > 3 && "m".equals(drop[3]))
+				{
+					skipped++;
+					continue;
+				}
+				String amount = drop.length > 2 && drop[2] != null && !drop[2].isEmpty() && !drop[2].equals("1") ? " x" + drop[2] : "";
+				drops.add(drop[0] + amount + (drop[1] == null || drop[1].isEmpty() ? "" : " (" + drop[1] + ")"));
+			}
+			String what = skipped == 1 ? "1 members-only drop" : skipped + " members-only drops";
+			String note = skipped > 0 ? pick(" I've left out " + what + ", since you're on a free world.",
+				" (Plus " + what + " you won't see on a free world.)") : "";
+			if (drops.isEmpty())
+			{
+				return "On a free world, " + t + " drops nothing worth noting. Its good drops are members-only.";
+			}
+			return pick(t + " drops " + join(drops, 8) + ".", "Slay " + t + " and you might get " + join(drops, 8) + ".",
+				"From " + t + ", expect " + join(drops, 8) + ".") + note;
+		}
+		if (e.d != null && !e.d.isEmpty())
+		{
+			List<String> sources = new ArrayList<>();
+			int skipped = 0;
+			for (String source : e.d)
+			{
+				if (!members && membersOnlySource(source, t))
+				{
+					skipped++;
+					continue;
+				}
+				sources.add(source);
+			}
+			if (sources.isEmpty())
+			{
+				return pick("On a free world, nothing drops " + t + ". It only comes from members monsters.",
+					"You'll need a members world for that: every monster that drops " + t + " is members-only.");
+			}
+			String what = skipped == 1 ? "1 members-only source" : skipped + " members-only sources";
+			String note = skipped > 0 ? pick(" (I've left out " + what + ", since you're on a free world.)",
+				" Those are the free-to-play ones; " + what.replace("members-only ", "") + " more " + (skipped == 1 ? "is" : "are") + " members-only.") : "";
+			return pick(t + " is dropped by " + join(sources, 5) + ".", "You can get " + t + " from " + join(sources, 5) + ".") + note;
+		}
+		return "item".equals(e.k) ? pick("My scrolls don't list any monster that drops " + t + ". ", "No monster drops " + t + " as far as my scrolls know. ") + summaryOf(e) : summaryOf(e);
+	}
+
+	/** "Moss giant (1/150)": is that monster members-only, or is this drop members-only from it? */
+	private boolean membersOnlySource(String source, String item)
+	{
+		if (wiki == null)
+		{
+			return false;
+		}
+		String monster = source.replaceAll("\\s*\\(.*\\)$", "").trim();
+		SageKnowledge.Entry m = wiki.byTitle(monster);
+		if (m == null)
+		{
+			return false;
+		}
+		if (membersOnly(m))
+		{
+			return true;
+		}
+		for (String[] drop : wiki.dropsOf(m.t))
+		{
+			if (drop[0].equalsIgnoreCase(item) && drop.length > 3 && "m".equals(drop[3]))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	// ================================================================ Understanding by meaning
 
 	/** How close in meaning a question must be to an example question, and how far ahead of the runner-up. */
@@ -935,22 +1038,7 @@ class SageChat
 				String base = value == null ? t + " has no quest or skill requirements." : t + " requires: " + value + ".";
 				return toolbox != null ? base + " " + toolbox.questReadiness(e) : base;
 			case DROPS:
-				if (e.d != null && !e.d.isEmpty())
-				{
-					return pick(t + " is dropped by " + join(e.d, 5) + ".", "You can get " + t + " from " + join(e.d, 5) + ".");
-				}
-				if (kind.equals("monster") && wiki != null && !wiki.dropsOf(t).isEmpty())
-				{
-					List<String> drops = new ArrayList<>();
-					for (String[] drop : wiki.dropsOf(t))
-					{
-						String amount = drop.length > 2 && drop[2] != null && !drop[2].isEmpty() && !drop[2].equals("1") ? " x" + drop[2] : "";
-						drops.add(drop[0] + amount + (drop[1] == null || drop[1].isEmpty() ? "" : " (" + drop[1] + ")"));
-					}
-					return pick(t + " drops " + join(drops, 8) + ".", "Slay " + t + " and you might get " + join(drops, 8) + ".",
-						"From " + t + ", expect " + join(drops, 8) + ".");
-				}
-				return kind.equals("item") ? pick("My scrolls don't list any monster that drops " + t + ". ", "No monster drops " + t + " as far as my scrolls know. ") + summaryOf(e) : summaryOf(e);
+				return dropsAnswer(e);
 			case QUEST_OF_ITEM:
 				if ((value = e.field("quest")) == null || value.equalsIgnoreCase("no"))
 				{

@@ -54,6 +54,45 @@ class SageKnowledge
 	{
 		Map<String, Object> meta;
 		List<Entry> entries;
+		List<MoneyGuide> money;        // from the wiki's money making guides
+		List<TrainingGuide> training;  // from the wiki's free-to-play and pay-to-play training guides
+	}
+
+	/** One method from the wiki's money making guide: what it needs and what it makes in an hour. */
+	static class MoneyGuide
+	{
+		String t;                    // activity, e.g. "Killing hill giants"
+		String page;                 // wiki page title
+		boolean m;                   // members only
+		String c;                    // category, e.g. "Combat", "Skilling"
+		String i;                    // intensity
+		Map<String, Integer> skills; // skill requirements
+		List<String> quests;         // quest requirements
+		String items;
+		String other;
+		String where;
+		String s;                    // short description
+		List<String> links;          // pages the guide links to (places, monsters)
+		List<List<Object>> in;       // [item, amount per hour]
+		List<List<Object>> out;      // [item, amount per hour]
+	}
+
+	/** A wiki training guide for one skill, split into level ranges. */
+	static class TrainingGuide
+	{
+		String t;            // page title
+		String skill;        // e.g. "Fishing", "Melee"
+		boolean m;           // the pay-to-play guide
+		List<GuideStep> steps;
+	}
+
+	static class GuideStep
+	{
+		int from;
+		int to;
+		String h;            // heading, e.g. "Levels 20-40: Fly fishing"
+		String s;            // what the guide says
+		List<String> links;
 	}
 
 	/** The result of a search: the best entry (if good enough) and close alternatives. */
@@ -95,6 +134,8 @@ class SageKnowledge
 	private static final double SUGGEST = 25;     // score needed to be offered as "did you mean"
 
 	private final List<Entry> entries;
+	private final List<MoneyGuide> moneyGuides;
+	private final List<TrainingGuide> trainingGuides;
 	private final List<String[]> names = new ArrayList<>();                 // normalised title + nicknames
 	private final List<List<Set<String>>> nameTokenSets = new ArrayList<>(); // content words of each name
 	private final Map<String, List<Integer>> tokenIndex = new HashMap<>();  // word -> entries with it in a name
@@ -105,6 +146,8 @@ class SageKnowledge
 
 	SageKnowledge(Data data)
 	{
+		this.moneyGuides = data == null || data.money == null ? Collections.emptyList() : data.money;
+		this.trainingGuides = data == null || data.training == null ? Collections.emptyList() : data.training;
 		this.entries = data == null || data.entries == null ? Collections.emptyList() : data.entries;
 		Object src = data == null || data.meta == null ? null : data.meta.get("source");
 		this.source = src == null ? "OSRS Wiki" : src.toString();
@@ -173,6 +216,32 @@ class SageKnowledge
 	}
 
 	/** The monster's drops as [item title, rarity] pairs, e.g. ["Dragon bones", "Always"]. */
+	List<MoneyGuide> moneyGuides()
+	{
+		return moneyGuides;
+	}
+
+	/** The training guide for a skill ("Fishing", "Melee"), preferring the free-to-play one on free worlds. */
+	TrainingGuide trainingGuide(String skill, boolean members)
+	{
+		TrainingGuide fallback = null;
+		for (TrainingGuide g : trainingGuides)
+		{
+			if (g.skill != null && g.skill.equalsIgnoreCase(skill) && g.steps != null && !g.steps.isEmpty())
+			{
+				if (g.m == members)
+				{
+					return g;
+				}
+				if (!g.m)
+				{
+					fallback = g; // the free-to-play guide also works on members worlds
+				}
+			}
+		}
+		return members ? fallback : null;
+	}
+
 	/** A monster's drops as [item, rarity] (plus quantity and "m" for members-only when the file has them). */
 	List<String[]> dropsOf(String monster)
 	{

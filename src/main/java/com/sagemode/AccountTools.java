@@ -325,6 +325,19 @@ class AccountTools implements SageChat.Toolbox
 		return onMembersWorld();
 	}
 
+	@Override
+	public Boolean questDone(String name)
+	{
+		for (Quest quest : Quest.values())
+		{
+			if (quest.getName().equalsIgnoreCase(name))
+			{
+				return questState(quest) == QuestState.FINISHED;
+			}
+		}
+		return null; // not a quest the client knows by that name
+	}
+
 	boolean onMembersWorld()
 	{
 		return client.getWorldType().contains(WorldType.MEMBERS);

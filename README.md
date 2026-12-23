@@ -22,6 +22,10 @@ several questions in one message. Some examples:
 - About you: "can I do Dragon Slayer?", "what quests can I do?", "what should I kill?", "what's in my bank?", "how much xp to 70 cooking?"
 - Small talk: greetings, jokes, fun facts, the time and date
 
+Money and training advice comes from the wiki's own money making guides and free-to-play / pay-to-play training
+guides, filtered to what your levels, quests and world (free or members) allow, and ranked by profit at current prices.
+Drop answers leave out members-only monsters and drops when you're on a free world.
+
 When nothing else fits, he searches the text of every page he knows. He sticks to Gielinor: questions about the real
 world (homework, news, sums) get a polite, in-character "that's beyond my scrolls".
 
