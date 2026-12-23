@@ -134,6 +134,11 @@ class SageKnowledge
 		return title == null ? null : byTitle.get(title.toLowerCase(Locale.ROOT));
 	}
 
+	List<Entry> entries()
+	{
+		return entries;
+	}
+
 	int size()
 	{
 		return entries.size();

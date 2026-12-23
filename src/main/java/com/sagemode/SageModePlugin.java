@@ -38,6 +38,7 @@ import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.CommandExecuted;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.api.kit.KitType;
 import net.runelite.client.callback.ClientThread;
@@ -47,6 +48,7 @@ import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.OverlayMenuClicked;
 import net.runelite.client.events.PluginMessage;
 import net.runelite.client.eventbus.EventBus;
+import net.runelite.client.game.ItemManager;
 import net.runelite.client.game.chatbox.ChatboxPanelManager;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.input.MouseAdapter;
@@ -89,6 +91,7 @@ public class SageModePlugin extends Plugin
 	@Inject private ClientToolbar clientToolbar;
 	@Inject private EventBus eventBus;
 	@Inject private ConfigManager configManager;
+	@Inject private ItemManager itemManager;
 
 	@Inject private Gson gson;
 	@Inject private ScheduledExecutorService executor;
@@ -98,6 +101,7 @@ public class SageModePlugin extends Plugin
 	private volatile boolean knowledgeLoading;
 	private final SageChat conversation = new SageChat();
 	private SageNavigator navigator;
+	private AccountTools accountTools;
 
 	private RuneLiteObject sage;
 	private WorldPoint sageWorld;
@@ -162,6 +166,8 @@ public class SageModePlugin extends Plugin
 		spawnPending = config.spawnOnLogin();
 
 		navigator = new SageNavigator(client, eventBus, configManager);
+		accountTools = new AccountTools(client, itemManager, () -> knowledge);
+		conversation.setToolbox(accountTools);
 		clientThread.invokeLater(navigator::checkForShortestPath);
 
 		knowledgeLoading = true;
@@ -252,6 +258,12 @@ public class SageModePlugin extends Plugin
 	}
 
 	@Subscribe
+	public void onItemContainerChanged(ItemContainerChanged event)
+	{
+		accountTools.onContainerChanged(event.getContainerId(), event.getItemContainer());
+	}
+
+	@Subscribe
 	public void onPluginMessage(PluginMessage message)
 	{
 		navigator.onPluginMessage(message);
@@ -285,6 +297,7 @@ public class SageModePlugin extends Plugin
 		{
 			despawn();
 			conversation.reset();
+			accountTools.reset();
 			navigator.stop();
 			hiddenBySetting = false;
 			spawnPending = config.spawnOnLogin();

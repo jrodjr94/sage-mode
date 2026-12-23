@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -128,7 +129,41 @@ class SageChat
 	private static final Pattern STOP_NAVIGATION = Pattern.compile(
 		"^(stop|cancel|clear( the)? path|stop guiding|stop navigation|never mind|nevermind|im here|i am here)$");
 
+	/** Answers that need the player's account or live game data. Supplied by the plugin. */
+	interface Toolbox
+	{
+		String questReadiness(SageKnowledge.Entry quest);
+
+		String doableQuests();
+
+		String price(String itemName);
+
+		String xpToLevel(String skill, int level);
+
+		String skillLevel(String skill);
+	}
+
+	private static final Pattern DOABLE_QUESTS = Pattern.compile(
+		"\\b(what|which) quests? (can|could|should) i (do|start)\\b|\\bquests? (i can do|am i ready for|for me)\\b");
+	private static final Pattern CAN_I_DO = Pattern.compile(
+		"^(?:can|could) i (?:do|start|complete|finish|begin) (.+?)(?: yet| now)?$"
+			+ "|^am i ready for (.+)$|^do i (?:have|meet) (?:the )?req\\w* (?:for|to do) (.+)$");
+	private static final Pattern XP_WORDS = Pattern.compile("\\b(xp|exp|experience)\\b");
+	private static final Pattern LEVEL_THEN_SKILL = Pattern.compile("(?:level |lvl )?(\\d{1,2}) ([a-z]+)");
+	private static final Pattern SKILL_THEN_LEVEL = Pattern.compile("([a-z]+) (?:level |lvl )?(\\d{1,2})\\b");
+	private static final Pattern MY_LEVEL = Pattern.compile(
+		"whats? (?:level|lvl) is my ([a-z]+)|whats? (?:is )?my ([a-z]+) (?:level|lvl)|^my ([a-z]+) (?:level|lvl)$");
+	private static final Pattern PRICE_WORDS = Pattern.compile("\\b(price|worth|cost|costs|value|how much is|how much are|sell for|go for)\\b");
+	private static final Pattern PRICE_FILLER = Pattern.compile(
+		"\\b(how much|is|are|does|do|a|an|the|worth|cost|costs|price|prices|of|value|whats|ge|grand exchange|go for|sell for|on|it|currently)\\b");
+
+	private Toolbox toolbox;
 	private final Random random = new Random();
+
+	void setToolbox(Toolbox toolbox)
+	{
+		this.toolbox = toolbox;
+	}
 
 	private SageKnowledge.Entry lastTopic;               // for "where is it?" follow-ups
 	private List<SageKnowledge.Entry> pendingChoices = Collections.emptyList(); // after "did you mean"
@@ -238,8 +273,9 @@ class SageChat
 		}
 		if (HELP.matcher(text).find())
 		{
-			return "Ask me things like: where is Hans? What drops dragon bones? How do I start Dragon Slayer? "
-				+ "Tell me about abyssal demons. Or say \"take me to Lumbridge\" and I'll show you the way.";
+			return "Ask me things like: where is Hans? What drops dragon bones? Can I do Dragon Slayer? "
+				+ "What quests can I do? How much is a lobster worth? How much xp to 70 cooking? "
+				+ "Or say \"take me to Lumbridge\" and I'll show you the way.";
 		}
 		if (THANKS.matcher(text).find())
 		{
@@ -297,6 +333,13 @@ class SageChat
 		}
 
 		text = GREETING_PREFIX.matcher(text).replaceFirst("");
+
+		String fromAccount = accountQuestion(text, knowledge);
+		if (fromAccount != null)
+		{
+			return fromAccount;
+		}
+
 		SageKnowledge.Match match = knowledge.find(text);
 
 		if (match.entry != null)
@@ -325,6 +368,99 @@ class SageChat
 		}
 
 		return pick(UNKNOWN);
+	}
+
+	/** Questions about the player's own account and live game data. Returns null if it isn't one. */
+	private String accountQuestion(String text, SageKnowledge knowledge)
+	{
+		if (toolbox == null)
+		{
+			return null;
+		}
+
+		// "how much xp to 70 cooking", "xp until cooking 70"
+		if (XP_WORDS.matcher(text).find())
+		{
+			Matcher m = LEVEL_THEN_SKILL.matcher(text);
+			while (m.find())
+			{
+				String answer = toolbox.xpToLevel(m.group(2), Integer.parseInt(m.group(1)));
+				if (answer != null)
+				{
+					return answer;
+				}
+			}
+			m = SKILL_THEN_LEVEL.matcher(text);
+			while (m.find())
+			{
+				String answer = toolbox.xpToLevel(m.group(1), Integer.parseInt(m.group(2)));
+				if (answer != null)
+				{
+					return answer;
+				}
+			}
+		}
+
+		// "what level is my attack"
+		Matcher level = MY_LEVEL.matcher(text);
+		if (level.find())
+		{
+			String skill = level.group(1) != null ? level.group(1) : level.group(2) != null ? level.group(2) : level.group(3);
+			String answer = toolbox.skillLevel(skill);
+			if (answer != null)
+			{
+				return answer;
+			}
+		}
+
+		// "what quests can i do"
+		if (DOABLE_QUESTS.matcher(text).find())
+		{
+			String answer = toolbox.doableQuests();
+			if (answer != null)
+			{
+				return answer;
+			}
+		}
+
+		// "can i do dragon slayer"
+		Matcher canDo = CAN_I_DO.matcher(text);
+		if (canDo.find())
+		{
+			String name = canDo.group(1) != null ? canDo.group(1) : canDo.group(2) != null ? canDo.group(2) : canDo.group(3);
+			SageKnowledge.Match match = knowledge.find(name);
+			if (match.entry != null && "quest".equals(match.entry.k))
+			{
+				lastTopic = match.entry;
+				return toolbox.questReadiness(match.entry);
+			}
+		}
+
+		// "how much is a dragon bone worth"
+		if (PRICE_WORDS.matcher(text).find())
+		{
+			String item = PRICE_FILLER.matcher(text).replaceAll(" ").replaceAll("\\s+", " ").trim();
+			if (item.isEmpty() || FOLLOW_UP.matcher(item).matches())
+			{
+				if (lastTopic == null || !"item".equals(lastTopic.k))
+				{
+					return null;
+				}
+				item = lastTopic.t;
+			}
+			else
+			{
+				SageKnowledge.Match match = knowledge.find(item);
+				if (match.entry != null && "item".equals(match.entry.k))
+				{
+					item = match.entry.t;
+					lastTopic = match.entry;
+				}
+			}
+			String answer = toolbox.price(item);
+			return answer != null ? answer : "I can't find a price for " + item + ".";
+		}
+		return null;
 	}
 
 	/** Lower-cases, rewrites slang and drops filler words. */

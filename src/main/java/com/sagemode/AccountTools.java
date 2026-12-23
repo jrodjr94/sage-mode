@@ -1,0 +1,460 @@
+package com.sagemode;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.runelite.api.Client;
+import net.runelite.api.Experience;
+import net.runelite.api.Item;
+import net.runelite.api.ItemContainer;
+import net.runelite.api.Player;
+import net.runelite.api.Quest;
+import net.runelite.api.QuestState;
+import net.runelite.api.Skill;
+import net.runelite.api.WorldType;
+import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.gameval.InventoryID;
+import net.runelite.api.gameval.VarPlayerID;
+import net.runelite.client.game.ItemManager;
+
+/**
+ * The Sage's tools for reading the player's account and the game: skills, quests, items, bank,
+ * location, world and prices. The offline chat uses them for questions like "can I do Dragon
+ * Slayer?", and the Claude mode will call the same tools.
+ * <p>
+ * Every method here must run on the client thread, because it reads live game state.
+ */
+class AccountTools implements SageChat.Toolbox
+{
+	private static final Pattern SKILL_REQUIREMENT = Pattern.compile("(\\d{1,2})\\s+([A-Za-z]+)");
+	private static final Pattern QUEST_POINTS = Pattern.compile("(\\d{1,3})\\s+quest points?", Pattern.CASE_INSENSITIVE);
+
+	private final Client client;
+	private final ItemManager itemManager;
+	private final Supplier<SageKnowledge> knowledge;
+
+	/** The bank as it was the last time the player opened it this session (item id -> quantity). */
+	private Map<Integer, Integer> lastSeenBank;
+
+	AccountTools(Client client, ItemManager itemManager, Supplier<SageKnowledge> knowledge)
+	{
+		this.client = client;
+		this.itemManager = itemManager;
+		this.knowledge = knowledge;
+	}
+
+	/** Remembers the bank's contents whenever the player has it open. */
+	void onContainerChanged(int containerId, ItemContainer container)
+	{
+		if (containerId == InventoryID.BANK && container != null)
+		{
+			lastSeenBank = countItems(container);
+		}
+	}
+
+	void reset()
+	{
+		lastSeenBank = null;
+	}
+
+	// ---------------------------------------------------------------- Raw account data
+
+	/** Skill name -> real (unboosted) level. */
+	Map<String, Integer> skillLevels()
+	{
+		Map<String, Integer> levels = new LinkedHashMap<>();
+		for (Skill skill : Skill.values())
+		{
+			levels.put(skill.getName(), client.getRealSkillLevel(skill));
+		}
+		return levels;
+	}
+
+	int questPoints()
+	{
+		return client.getVarpValue(VarPlayerID.QP);
+	}
+
+	QuestState questState(Quest quest)
+	{
+		return quest.getState(client);
+	}
+
+	/** Item name -> quantity for the inventory, worn equipment, or the last-seen bank (null if never opened). */
+	Map<String, Integer> items(String where)
+	{
+		Map<Integer, Integer> byId;
+		switch (where)
+		{
+			case "equipment":
+				byId = countItems(client.getItemContainer(InventoryID.WORN));
+				break;
+			case "bank":
+				byId = lastSeenBank;
+				break;
+			default:
+				byId = countItems(client.getItemContainer(InventoryID.INV));
+				break;
+		}
+		if (byId == null)
+		{
+			return null;
+		}
+		Map<String, Integer> named = new LinkedHashMap<>();
+		for (Map.Entry<Integer, Integer> e : byId.entrySet())
+		{
+			named.merge(itemManager.getItemComposition(e.getKey()).getName(), e.getValue(), Integer::sum);
+		}
+		return named;
+	}
+
+	WorldPoint location()
+	{
+		Player player = client.getLocalPlayer();
+		return player == null ? null : player.getWorldLocation();
+	}
+
+	boolean onMembersWorld()
+	{
+		return client.getWorldType().contains(WorldType.MEMBERS);
+	}
+
+	/** The closest town, dungeon or guild the Sage knows, within about 150 tiles. */
+	String nearestPlace()
+	{
+		WorldPoint here = location();
+		SageKnowledge wiki = knowledge.get();
+		if (here == null || wiki == null)
+		{
+			return null;
+		}
+		String best = null;
+		int bestDistance = 150;
+		for (SageKnowledge.Entry e : wiki.entries())
+		{
+			if (!"place".equals(e.k) || e.p == null)
+			{
+				continue;
+			}
+			for (int[] p : e.p)
+			{
+				int plane = p.length > 2 ? p[2] : 0;
+				if (plane != here.getPlane())
+				{
+					continue;
+				}
+				int distance = Math.max(Math.abs(p[0] - here.getX()), Math.abs(p[1] - here.getY()));
+				if (distance < bestDistance)
+				{
+					bestDistance = distance;
+					best = e.t;
+				}
+			}
+		}
+		return best;
+	}
+
+	private static Map<Integer, Integer> countItems(ItemContainer container)
+	{
+		Map<Integer, Integer> counts = new LinkedHashMap<>();
+		if (container == null)
+		{
+			return counts;
+		}
+		for (Item item : container.getItems())
+		{
+			if (item.getId() > 0 && item.getQuantity() > 0)
+			{
+				counts.merge(item.getId(), item.getQuantity(), Integer::sum);
+			}
+		}
+		return counts;
+	}
+
+	// ---------------------------------------------------------------- Answers for the chat
+
+	@Override
+	public String questReadiness(SageKnowledge.Entry quest)
+	{
+		Quest gameQuest = questByName(quest.t);
+		if (gameQuest != null)
+		{
+			QuestState state = questState(gameQuest);
+			if (state == QuestState.FINISHED)
+			{
+				return "You've already completed " + quest.t + ".";
+			}
+			if (state == QuestState.IN_PROGRESS)
+			{
+				return "You've already started " + quest.t + ". " + startHint(quest);
+			}
+		}
+
+		List<String> missing = missingRequirements(quest, gameQuest);
+		if (missing.isEmpty())
+		{
+			return "Yes! You meet the requirements for " + quest.t + ". " + startHint(quest);
+		}
+		return "Not yet. For " + quest.t + " you still need: " + String.join("; ", missing) + ".";
+	}
+
+	@Override
+	public String doableQuests()
+	{
+		SageKnowledge wiki = knowledge.get();
+		if (wiki == null)
+		{
+			return null;
+		}
+		List<String> started = new ArrayList<>();
+		List<String> ready = new ArrayList<>();
+		for (SageKnowledge.Entry e : wiki.entries())
+		{
+			if (!"quest".equals(e.k))
+			{
+				continue;
+			}
+			Quest gameQuest = questByName(e.t);
+			if (gameQuest == null)
+			{
+				continue;
+			}
+			QuestState state = questState(gameQuest);
+			if (state == QuestState.FINISHED)
+			{
+				continue;
+			}
+			if (state == QuestState.IN_PROGRESS)
+			{
+				started.add(e.t);
+			}
+			else if (missingRequirements(e, gameQuest).isEmpty())
+			{
+				ready.add(e.t);
+			}
+		}
+		if (started.isEmpty() && ready.isEmpty())
+		{
+			return "I can't find a quest you're ready for right now. Train up a little and ask me again.";
+		}
+		StringBuilder out = new StringBuilder();
+		if (!ready.isEmpty())
+		{
+			out.append("You can start: ").append(listSome(ready, 6)).append(". ");
+		}
+		if (!started.isEmpty())
+		{
+			out.append("Already in progress: ").append(listSome(started, 4)).append(".");
+		}
+		return out.toString().trim();
+	}
+
+	@Override
+	public String price(String itemName)
+	{
+		String wanted = itemName.trim().toLowerCase(Locale.ROOT);
+		var results = itemManager.search(itemName);
+		if (results == null || results.isEmpty())
+		{
+			return null;
+		}
+		var best = results.get(0);
+		for (var r : results)
+		{
+			if (r.getName().equalsIgnoreCase(wanted))
+			{
+				best = r;
+				break;
+			}
+		}
+		int ge = itemManager.getItemPrice(best.getId());
+		int alch = itemManager.getItemComposition(best.getId()).getHaPrice();
+		return best.getName() + " sells for about " + coins(ge) + " on the Grand Exchange. High alchemy gives "
+			+ coins(alch) + ".";
+	}
+
+	@Override
+	public String xpToLevel(String skillName, int level)
+	{
+		Skill skill = skillByName(skillName);
+		if (skill == null)
+		{
+			return null;
+		}
+		if (level < 2 || level > Experience.MAX_REAL_LEVEL)
+		{
+			return "Levels go from 1 to " + Experience.MAX_REAL_LEVEL + ", traveller.";
+		}
+		int current = client.getSkillExperience(skill);
+		int target = Experience.getXpForLevel(level);
+		if (current >= target)
+		{
+			return "You're already level " + client.getRealSkillLevel(skill) + " " + skill.getName() + ".";
+		}
+		return "You need " + String.format("%,d", target - current) + " more " + skill.getName()
+			+ " xp to reach level " + level + ".";
+	}
+
+	@Override
+	public String skillLevel(String skillName)
+	{
+		Skill skill = skillByName(skillName);
+		if (skill == null)
+		{
+			return null;
+		}
+		int level = client.getRealSkillLevel(skill);
+		int boosted = client.getBoostedSkillLevel(skill);
+		String extra = boosted != level ? " (currently " + boosted + " with boosts or drains)" : "";
+		return "Your " + skill.getName() + " level is " + level + extra + ", with "
+			+ String.format("%,d", client.getSkillExperience(skill)) + " xp.";
+	}
+
+	// ---------------------------------------------------------------- Requirement checking
+
+	/** What the player is still missing for a quest: skill levels, other quests and quest points. */
+	List<String> missingRequirements(SageKnowledge.Entry quest, Quest gameQuest)
+	{
+		List<String> missing = new ArrayList<>();
+		String reqs = quest.field("requirements");
+		if (reqs == null)
+		{
+			return missing;
+		}
+
+		Map<String, Integer> needed = new HashMap<>();
+		Matcher m = SKILL_REQUIREMENT.matcher(reqs);
+		while (m.find())
+		{
+			Skill skill = skillByName(m.group(2));
+			if (skill != null)
+			{
+				needed.merge(skill.getName(), Integer.parseInt(m.group(1)), Math::max);
+			}
+		}
+		for (Map.Entry<String, Integer> need : needed.entrySet())
+		{
+			Skill skill = skillByName(need.getKey());
+			int have = client.getRealSkillLevel(skill);
+			if (have < need.getValue())
+			{
+				missing.add(need.getValue() + " " + need.getKey() + " (you have " + have + ")");
+			}
+		}
+
+		String lower = reqs.toLowerCase(Locale.ROOT);
+		for (Quest other : Quest.values())
+		{
+			if (other == gameQuest || other.getName().length() < 4)
+			{
+				continue;
+			}
+			if (lower.contains(other.getName().toLowerCase(Locale.ROOT)) && questState(other) != QuestState.FINISHED)
+			{
+				missing.add("finish " + other.getName());
+			}
+		}
+
+		Matcher qp = QUEST_POINTS.matcher(reqs);
+		if (qp.find())
+		{
+			int need = Integer.parseInt(qp.group(1));
+			int have = questPoints();
+			if (have < need)
+			{
+				missing.add(need + " quest points (you have " + have + ")");
+			}
+		}
+		return missing;
+	}
+
+	// ---------------------------------------------------------------- Helpers
+
+	static Quest questByName(String name)
+	{
+		for (Quest q : Quest.values())
+		{
+			if (q.getName().equalsIgnoreCase(name))
+			{
+				return q;
+			}
+		}
+		return null;
+	}
+
+	static Skill skillByName(String name)
+	{
+		if (name == null)
+		{
+			return null;
+		}
+		String n = name.trim();
+		for (Skill s : Skill.values())
+		{
+			if (s.getName().equalsIgnoreCase(n))
+			{
+				return s;
+			}
+		}
+		// common short forms
+		switch (n.toLowerCase(Locale.ROOT))
+		{
+			case "att":
+				return Skill.ATTACK;
+			case "str":
+				return Skill.STRENGTH;
+			case "def":
+				return Skill.DEFENCE;
+			case "defense":
+				return Skill.DEFENCE;
+			case "hp":
+				return Skill.HITPOINTS;
+			case "range":
+				return Skill.RANGED;
+			case "mage":
+				return Skill.MAGIC;
+			case "rc":
+				return Skill.RUNECRAFT;
+			case "runecrafting":
+				return Skill.RUNECRAFT;
+			case "wc":
+				return Skill.WOODCUTTING;
+			case "fm":
+				return Skill.FIREMAKING;
+			case "slay":
+				return Skill.SLAYER;
+			case "pray":
+				return Skill.PRAYER;
+			case "herb":
+				return Skill.HERBLORE;
+			case "con":
+				return Skill.CONSTRUCTION;
+			default:
+				return null;
+		}
+	}
+
+	private static String startHint(SageKnowledge.Entry quest)
+	{
+		String start = quest.field("start");
+		return start == null ? "" : "To start: " + start;
+	}
+
+	private static String listSome(List<String> names, int max)
+	{
+		List<String> shown = names.subList(0, Math.min(max, names.size()));
+		String text = String.join(", ", shown);
+		return names.size() > max ? text + " and " + (names.size() - max) + " more" : text;
+	}
+
+	private static String coins(int amount)
+	{
+		return String.format("%,d", amount) + " coins";
+	}
+}
