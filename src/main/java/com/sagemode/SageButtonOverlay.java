@@ -9,8 +9,11 @@ import java.awt.RenderingHints;
 import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
+import net.runelite.api.MenuAction;
 import net.runelite.client.ui.overlay.Overlay;
 import net.runelite.client.ui.overlay.OverlayLayer;
+import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.ui.overlay.OverlayMenuEntry;
 import net.runelite.client.ui.overlay.OverlayPosition;
 
 /** A small round wizard-hat button drawn on the game screen. Clicks are handled in the plugin. */
@@ -28,12 +31,15 @@ public class SageButtonOverlay extends Overlay
     private boolean hovered;
 
     @Inject
-    SageButtonOverlay(Client client, SageModeConfig config)
+    SageButtonOverlay(SageModePlugin plugin, Client client, SageModeConfig config)
     {
+        super(plugin); // ties the button to the plugin, so "Configure" opens Sage Mode's settings
         this.client = client;
         this.config = config;
         setPosition(OverlayPosition.ABOVE_CHATBOX_RIGHT);
         setLayer(OverlayLayer.ABOVE_WIDGETS);
+        // Right-click the button -> "Configure Sage Mode"
+        getMenuEntries().add(new OverlayMenuEntry(MenuAction.RUNELITE_OVERLAY_CONFIG, OverlayManager.OPTION_CONFIGURE, "Sage Mode"));
     }
 
     void setHovered(boolean hovered)

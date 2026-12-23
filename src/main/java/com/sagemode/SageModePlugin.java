@@ -2,6 +2,12 @@ package com.sagemode;
 
 import com.google.inject.Provides;
 import java.awt.Rectangle;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.Polygon;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 import java.awt.event.MouseEvent;
 import java.util.ArrayDeque;
 import java.util.function.Consumer;
@@ -29,13 +35,18 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.OverlayMenuClicked;
+import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.game.chatbox.ChatboxPanelManager;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.input.MouseAdapter;
 import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.ui.ClientToolbar;
+import net.runelite.client.ui.NavigationButton;
 import net.runelite.client.ui.overlay.OverlayManager;
+import net.runelite.client.ui.overlay.OverlayMenuEntry;
 import net.runelite.client.util.HotkeyListener;
 
 @Slf4j
@@ -57,6 +68,10 @@ public class SageModePlugin extends Plugin
 	@Inject private MouseManager mouseManager;
 	@Inject private KeyManager keyManager;
 	@Inject private SageButtonOverlay buttonOverlay;
+	@Inject private ClientToolbar clientToolbar;
+	@Inject private EventBus eventBus;
+
+	private NavigationButton navButton;
 
 	private RuneLiteObject sage;
 	private WorldPoint sageWorld;
@@ -74,10 +89,12 @@ public class SageModePlugin extends Plugin
 			{
 				return e;
 			}
-			if (e.getButton() == MouseEvent.BUTTON1)
+			// Only left-click is ours. Right-click passes through so RuneLite can show "Configure Sage Mode".
+			if (e.getButton() != MouseEvent.BUTTON1)
 			{
-				clientThread.invokeLater(SageModePlugin.this::summonAndTalk);
+				return e;
 			}
+			clientThread.invokeLater(SageModePlugin.this::summonAndTalk);
 			e.consume(); // stop the click from also walking your character
 			return e;
 		}
@@ -116,6 +133,17 @@ public class SageModePlugin extends Plugin
 		mouseManager.registerMouseListener(buttonMouse);
 		keyManager.registerKeyListener(hotkeyListener);
 		spawnPending = config.spawnOnLogin();
+
+		SageModePanel panel = new SageModePanel(
+			() -> clientThread.invokeLater(this::summonAndTalk),
+			this::openSettings);
+		navButton = NavigationButton.builder()
+			.tooltip("Sage Mode")
+			.icon(createSidebarIcon())
+			.priority(10)
+			.panel(panel)
+			.build();
+		clientToolbar.addNavigation(navButton);
 	}
 
 	@Override
@@ -124,7 +152,39 @@ public class SageModePlugin extends Plugin
 		overlayManager.remove(buttonOverlay);
 		mouseManager.unregisterMouseListener(buttonMouse);
 		keyManager.unregisterKeyListener(hotkeyListener);
+		clientToolbar.removeNavigation(navButton);
+		navButton = null;
 		clientThread.invoke(this::despawn);
+	}
+
+	// ---------- Sidebar ----------
+
+	/** Opens the Sage Mode page in RuneLite's settings, the same way an overlay's "Configure" option does. */
+	private void openSettings()
+	{
+		OverlayMenuEntry configure = new OverlayMenuEntry(
+			MenuAction.RUNELITE_OVERLAY_CONFIG, OverlayManager.OPTION_CONFIGURE, "Sage Mode");
+		eventBus.post(new OverlayMenuClicked(configure, buttonOverlay));
+	}
+
+	/** Draws the 16x16 wizard-hat icon for the sidebar, so the plugin needs no image file. */
+	private static BufferedImage createSidebarIcon()
+	{
+		BufferedImage icon = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = icon.createGraphics();
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		Polygon hat = new Polygon(new int[]{2, 14, 9, 12, 7}, new int[]{12, 12, 4, 1, 5}, 5);
+		g.setColor(new Color(84, 64, 186));
+		g.fillPolygon(hat);
+		g.setColor(Color.BLACK);
+		g.setStroke(new BasicStroke(1f));
+		g.drawPolygon(hat);
+		g.setColor(new Color(216, 178, 58));
+		g.fillRect(1, 12, 14, 3);
+		g.setColor(new Color(255, 234, 0));
+		g.fillRect(7, 8, 2, 2);
+		g.dispose();
+		return icon;
 	}
 
 	@Subscribe
