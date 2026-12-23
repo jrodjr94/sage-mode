@@ -7,9 +7,11 @@ import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.Keybind;
 
-@ConfigGroup("sagemode")
+@ConfigGroup(SageModeConfig.GROUP)
 public interface SageModeConfig extends Config
 {
+	String GROUP = "sagemode";
+
 	@ConfigItem(
 			keyName = "showButton",
 			name = "Show floating button",

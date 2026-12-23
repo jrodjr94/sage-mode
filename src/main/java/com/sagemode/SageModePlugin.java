@@ -28,6 +28,7 @@ import net.runelite.api.events.MenuEntryAdded;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.game.chatbox.ChatboxPanelManager;
 import net.runelite.client.input.KeyManager;
 import net.runelite.client.input.MouseAdapter;
@@ -151,6 +152,46 @@ public class SageModePlugin extends Plugin
 		{
 			// The scene reloads when you move to a new area, so re-place him
 			clientThread.invokeLater(this::placeSage);
+		}
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (!SageModeConfig.GROUP.equals(event.getGroup()))
+		{
+			return;
+		}
+
+		if ("showNpc".equals(event.getKey()) && !config.showNpc())
+		{
+			// Turning the NPC off makes him leave right away
+			clientThread.invoke(() ->
+			{
+				if (sage != null && sage.isActive())
+				{
+					despawn();
+					chat("Sage Aldric vanishes in a puff of smoke.");
+				}
+			});
+		}
+		else if ("npcModelId".equals(event.getKey()))
+		{
+			// Swap his appearance in place if he's standing beside you
+			clientThread.invoke(() ->
+			{
+				if (sage == null)
+				{
+					return;
+				}
+				Model model = buildNpcModel(config.npcModelId());
+				if (model == null)
+				{
+					chat("No NPC has that ID. Sage Aldric keeps his current look.");
+					return;
+				}
+				sage.setModel(model);
+			});
 		}
 	}
 
@@ -337,7 +378,20 @@ public class SageModePlugin extends Plugin
 				return null;
 			}
 		}
-		return client.mergeModels(parts).light(64, 850, -30, -50, -30);
+		ModelData merged = client.mergeModels(parts).cloneColors();
+
+		// Apply the NPC's own colours, so he looks like the original instead of the plain base model
+		short[] find = npc.getColorToReplace();
+		short[] replace = npc.getColorToReplaceWith();
+		if (find != null && replace != null)
+		{
+			for (int i = 0; i < find.length && i < replace.length; i++)
+			{
+				merged.recolor(find[i], replace[i]);
+			}
+		}
+
+		return merged.light(64, 850, -30, -50, -30);
 	}
 
 	// ---------- Right-click menu on the wizard's tile ----------
