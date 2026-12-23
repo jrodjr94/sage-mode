@@ -8,6 +8,7 @@ import net.runelite.api.Client;
 import net.runelite.api.Player;
 import net.runelite.api.WorldType;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.events.PluginMessage;
 
@@ -43,16 +44,41 @@ class SageNavigator
 
 	private final Client client;
 	private final EventBus eventBus;
+	private final ConfigManager configManager;
 
 	private boolean shortestPathAvailable;
 	private WorldPoint destination;
 	private String destinationName;
 	private boolean usingShortestPath;
 
-	SageNavigator(Client client, EventBus eventBus)
+	SageNavigator(Client client, EventBus eventBus, ConfigManager configManager)
 	{
 		this.client = client;
 		this.eventBus = eventBus;
+		this.configManager = configManager;
+	}
+
+	/**
+	 * Shortest Path only counts banked items (like runes for a teleport spell) when its
+	 * "teleportation items" setting includes the bank. Returns the value to use for the Sage's
+	 * route, or null to leave the player's own setting alone.
+	 */
+	private String teleportItemsWithBank(boolean freeWorld)
+	{
+		if (freeWorld)
+		{
+			return "Inventory and Bank (perm)"; // no one-use tablets; most teleport items are members-only
+		}
+		String current = configManager.getConfiguration(SHORTEST_PATH, "useTeleportationItems");
+		if (current == null || current.equals("INVENTORY_NON_CONSUMABLE"))
+		{
+			return "Inventory and Bank (perm)"; // Shortest Path's default, plus the bank
+		}
+		if (current.equals("NONE") || current.equals("INVENTORY"))
+		{
+			return "Inventory and Bank";
+		}
+		return null; // already includes the bank, or assumes everything is available
 	}
 
 	/** Asks Shortest Path to say hello, so we know whether it's installed and running. */
@@ -125,7 +151,11 @@ class SageNavigator
 				{
 					overrides.put(key, false);
 				}
-				overrides.put("useTeleportationItems", "None"); // teleport tabs and jewellery are members-only
+			}
+			String teleportItems = teleportItemsWithBank(freeWorld);
+			if (teleportItems != null)
+			{
+				overrides.put("useTeleportationItems", teleportItems);
 			}
 			data.put("config", overrides);
 			eventBus.post(new PluginMessage(SHORTEST_PATH, "path", data));

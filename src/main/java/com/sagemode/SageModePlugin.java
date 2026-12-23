@@ -88,6 +88,7 @@ public class SageModePlugin extends Plugin
 	@Inject private SageButtonOverlay buttonOverlay;
 	@Inject private ClientToolbar clientToolbar;
 	@Inject private EventBus eventBus;
+	@Inject private ConfigManager configManager;
 
 	@Inject private Gson gson;
 	@Inject private ScheduledExecutorService executor;
@@ -160,7 +161,7 @@ public class SageModePlugin extends Plugin
 		keyManager.registerKeyListener(hotkeyListener);
 		spawnPending = config.spawnOnLogin();
 
-		navigator = new SageNavigator(client, eventBus);
+		navigator = new SageNavigator(client, eventBus, configManager);
 		clientThread.invokeLater(navigator::checkForShortestPath);
 
 		knowledgeLoading = true;
