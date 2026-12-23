@@ -11,6 +11,13 @@ import java.util.Locale;
  */
 final class SageGuides
 {
+	private static final java.util.Random RANDOM = new java.util.Random();
+
+	private static String pick(String... options)
+	{
+		return options[RANDOM.nextInt(options.length)];
+	}
+
 	private SageGuides()
 	{
 	}
@@ -171,12 +178,14 @@ final class SageGuides
 		StringBuilder out = new StringBuilder();
 		if (combat < 20)
 		{
-			out.append("At combat level ").append(combat)
-				.append(", big monsters and bosses are a way off, so start simple. ");
+			out.append(pick("At combat level " + combat + ", big monsters and bosses are a way off, so start simple. ",
+				"You're just starting out at combat " + combat + ", so let's keep it simple and safe. ",
+				"Bosses can wait! At combat " + combat + ", the easy money is in gathering. "));
 		}
 		if (!methods.isEmpty())
 		{
-			out.append("Money you can make now: ").append(String.join("; ", methods)).append(". ");
+			out.append(pick("Money you can make now: ", "Good earners for you: ", "With your levels, try: ",
+				"Here's what pays for you right now: ")).append(String.join("; ", methods)).append(". ");
 		}
 		if (combat >= 20 && combatSuggestion != null)
 		{
@@ -211,9 +220,10 @@ final class SageGuides
 				{
 					addPlace(knowledge, places, step.places, step.what + " " + step.where);
 				}
-				return "Next goal: Attack and Defence " + level + " for " + m[1] + " gear (you're at " + attack
+				return pick("Next goal: ", "Your next milestone: ", "Aim for this next: ")
+					+ "Attack and Defence " + level + " for " + m[1] + " gear (you're at " + attack
 					+ " Attack, " + strength + " Strength, " + defence + " Defence)."
-					+ (step != null ? " To get there, " + phrase(step) + "." : "");
+					+ (step != null ? pick(" To get there, ", " The quickest way: ", " Meanwhile, ") + phrase(step) + "." : "");
 			}
 		}
 		if (!toolbox.membersWorld())
@@ -302,14 +312,16 @@ final class SageGuides
 		}
 		String name = skill.equals("Combat") ? "combat" : skill;
 		StringBuilder out = new StringBuilder();
-		out.append("For ").append(name).append(" at level ").append(level).append(": ");
+		out.append(pick("For " + name + " at level " + level + ": ", "At " + level + " " + name + ", ",
+			"Here's my advice for " + name + " (you're " + level + "): ", "With " + level + " " + name + ", "));
 		if (now != null)
 		{
 			out.append(phrase(now)).append(now.to < 99 ? " until " + now.to : "").append(".");
 		}
 		if (next != null)
 		{
-			out.append(" From ").append(next.from).append(", ").append(phrase(next)).append(".");
+			out.append(pick(" From " + next.from + ", ", " Once you hit " + next.from + ", ", " At " + next.from + ", switch: "))
+				.append(phrase(next)).append(".");
 		}
 		out.append(note);
 		if (route == MELEE_FREE || route == MELEE_MEMBERS)

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
 import net.runelite.api.WorldType;
@@ -42,6 +43,7 @@ class SageNavigator
 		"usePoh", "usePohFairyRing", "usePohObelisk", "usePohSpiritTree", "useSailingMoves",
 	};
 
+	private final Random random = new Random();
 	private final Client client;
 	private final EventBus eventBus;
 	private final ConfigManager configManager;
@@ -50,6 +52,11 @@ class SageNavigator
 	private WorldPoint destination;
 	private String destinationName;
 	private boolean usingShortestPath;
+
+	private String pick(String... options)
+	{
+		return options[random.nextInt(options.length)];
+	}
 
 	SageNavigator(Client client, EventBus eventBus, ConfigManager configManager)
 	{
@@ -111,7 +118,7 @@ class SageNavigator
 		Player player = client.getLocalPlayer();
 		if (player == null)
 		{
-			return "Let me get my bearings first. Ask me again in a moment.";
+			return pick("Let me get my bearings first. Ask me again in a moment.", "One moment, I'm still finding my feet.");
 		}
 		WorldPoint here = player.getWorldLocation();
 
@@ -125,7 +132,8 @@ class SageNavigator
 		}
 		if (points.isEmpty())
 		{
-			return "I know of " + entry.t + ", but my scrolls don't say where to find it on the map.";
+			return pick("I know of " + entry.t + ", but my scrolls don't say where to find it on the map.",
+				"My scrolls mention " + entry.t + ", but not where it lies, I'm afraid.");
 		}
 
 		stop(); // replace any earlier guidance
@@ -162,7 +170,10 @@ class SageNavigator
 			usingShortestPath = true;
 			String spots = points.size() > 1 ? " (the quickest of the " + points.size() + " spots I know)" : "";
 			String f2p = freeWorld ? ", using only free-to-play routes" : "";
-			return "I've marked the way to " + entry.t + spots + f2p + ". Follow the path; say \"stop\" to clear it.";
+			return pick("I've marked the way to " + entry.t + spots + f2p + ". Follow the path; say \"stop\" to clear it.",
+				"Off you go! The path to " + entry.t + spots + " is marked" + f2p + ". Say \"stop\" if you change your mind.",
+				"Follow the trail I've laid to " + entry.t + spots + f2p + ". Tell me \"stop\" to clear it.",
+				"Right this way. Your route to " + entry.t + spots + " is ready" + f2p + ". Say \"stop\" to cancel.");
 		}
 
 		if ((here.getY() > 9000) != (nearest.getY() > 9000))
@@ -177,7 +188,8 @@ class SageNavigator
 
 		client.setHintArrow(nearest);
 		usingShortestPath = false;
-		return entry.t + " lies about " + here.distanceTo2D(nearest) + " tiles " + direction(here, nearest)
+		return pick(entry.t + " lies about ", entry.t + " is roughly ", "Head for " + entry.t + ", about ")
+			+ here.distanceTo2D(nearest) + " tiles " + direction(here, nearest)
 			+ floorHint(here, nearest) + ". I've placed an arrow on your minimap. "
 			+ "(With the Shortest Path plugin installed, I can draw the whole route, teleports included.)";
 	}
@@ -201,7 +213,8 @@ class SageNavigator
 		destination = null;
 		destinationName = null;
 		usingShortestPath = false;
-		return "Very well, I'll stop guiding you to " + name + ".";
+		return pick("Very well, I'll stop guiding you to " + name + ".", "Path cleared. " + name + " can wait.",
+			"Alright, no more directions to " + name + ".", "Consider it cancelled.");
 	}
 
 	/** Called every game tick. Returns an arrival message once, or null. */
@@ -217,7 +230,8 @@ class SageNavigator
 		{
 			String name = destinationName;
 			stop();
-			return "You have arrived at " + name + ".";
+			return pick("You have arrived at " + name + ".", "Here we are: " + name + ".", "And that's " + name + ". Welcome!",
+				"You made it to " + name + ".", name + ", as promised.");
 		}
 		return null;
 	}

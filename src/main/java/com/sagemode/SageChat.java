@@ -631,7 +631,8 @@ class SageChat
 				}
 				if (e.p != null && !e.p.isEmpty())
 				{
-					return t + " is on the map, though my scrolls don't name the spot. Say \"take me there\" and I'll show you.";
+					return pick(t + " is on the map, though my scrolls don't name the spot. Say \"take me there\" and I'll show you.",
+						"I can't name the spot, but I know where " + t + " is. Say \"take me there\".");
 				}
 				return missing("where to find " + t, e);
 			case EXAMINE:
@@ -808,7 +809,12 @@ class SageChat
 
 	private String navHint(SageKnowledge.Entry e)
 	{
-		return e.p != null && !e.p.isEmpty() && random.nextInt(3) == 0 ? " Say \"take me there\" and I'll show you the way." : "";
+		if (e.p == null || e.p.isEmpty() || random.nextInt(3) != 0)
+		{
+			return "";
+		}
+		return pick(" Say \"take me there\" and I'll show you the way.", " I can guide you there if you like.",
+			" Want directions? Say \"take me there\".");
 	}
 
 	private String compareCombat(String monsterLevel)
@@ -1393,9 +1399,16 @@ class SageChat
 		lastTopic = places.get(0);
 		if (places.size() == 1)
 		{
-			return " Say \"take me there\" and I'll show you the way to " + places.get(0).t + ".";
+			return pick(" Say \"take me there\" and I'll show you the way to " + places.get(0).t + ".",
+				" Want to go? Just say \"take me there\" for " + places.get(0).t + ".",
+				" Say the word (\"go\") and I'll mark the way to " + places.get(0).t + ".");
 		}
-		return " Say \"take me there\" for " + places.get(0).t + ", or \"the second one\" for " + places.get(1).t + ".";
+		String first = places.get(0).t;
+		String second = places.get(1).t;
+		return pick(" Say \"take me there\" for " + first + ", or \"the second one\" for " + second + ".",
+			" Pick one and I'll show the way: \"go\" for " + first + ", or name another, like \"" + second.toLowerCase(Locale.ROOT) + "\".",
+			" Tell me which (\"1\", \"2\" or by name) and I'll mark the route.",
+			" Fancy one? Say \"take me there\" for " + first + ", or \"2\" for " + second + ".");
 	}
 
 	/** A short reply that picks from the list rather than asking something new. */
