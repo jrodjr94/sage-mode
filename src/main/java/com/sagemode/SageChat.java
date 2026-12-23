@@ -206,6 +206,9 @@ class SageChat
 	private static final Pattern STOP_NAVIGATION = p(
 		"^(stop|cancel|clear( the)? path|stop guiding|stop navigation|stop navigating|never mind|nevermind|nvm"
 			+ "|im here|i am here|i made it|im there)$");
+	private static final Pattern GO_THERE = p(
+		"^(go|go there|lets go|let us go|lead the way|show me|yes take me there|ok take me there|take me|lets do it|on my way)$");
+	private static final Pattern ORDINAL = p("\\b(first|1st|second|2nd|third|3rd|fourth|4th|last)\\b");
 	private static final Pattern REPEAT = p("^(say that again|repeat|repeat that|what did you say|come again|pardon|huh|sorry)$");
 	private static final Pattern MORE = p(
 		"^(tell me more|more|more info|more information|go on|continue|keep going|elaborate|details|more details"
@@ -325,6 +328,8 @@ class SageChat
 	private String lastAnswer;
 	private List<SageKnowledge.Entry> pendingChoices = Collections.emptyList();
 	private String pendingQuestion;
+	/** Places the Sage just recommended, in the order he mentioned them ("take me to the second one"). */
+	private List<SageKnowledge.Entry> suggestedPlaces = Collections.emptyList();
 
 	void setToolbox(Toolbox toolbox)
 	{
@@ -339,6 +344,7 @@ class SageChat
 		lastAnswer = null;
 		pendingChoices = Collections.emptyList();
 		pendingQuestion = null;
+		suggestedPlaces = Collections.emptyList();
 	}
 
 	// ================================================================ Entry point
@@ -427,7 +433,9 @@ class SageChat
 		{
 			return Reply.say(pick(INSULT_REPLIES));
 		}
-		if (knowledge != null && NAVIGATE.matcher(text).find())
+		if (knowledge != null && (NAVIGATE.matcher(text).find() || GO_THERE.matcher(text).matches()
+			|| (!suggestedPlaces.isEmpty() && pendingChoices.isEmpty()
+				&& text.matches("^(the )?(first|1st|second|2nd|third|3rd|fourth|4th|last)( one| place| spot)?$"))))
 		{
 			return guide(text, knowledge);
 		}
@@ -562,6 +570,7 @@ class SageChat
 	/** Answers about an entry, using the kind of fact the question asks for. */
 	private String answerAbout(SageKnowledge.Entry e, String text)
 	{
+		suggestedPlaces = Collections.emptyList();
 		Fact fact = detectFact(text == null ? "" : text);
 		lastTopic = e;
 		lastFact = fact == null ? Fact.SUMMARY : fact;
@@ -816,6 +825,35 @@ class SageChat
 	/** "Take me to Lumbridge", "show me the way" (to the last topic). */
 	private Reply guide(String text, SageKnowledge knowledge)
 	{
+		// "the second one" / "take me there" right after a recommendation
+		if (!suggestedPlaces.isEmpty())
+		{
+			Matcher ordinal = ORDINAL.matcher(text);
+			int index = -1;
+			if (ordinal.find())
+			{
+				String o = ordinal.group(1);
+				index = o.startsWith("f") && !o.startsWith("fo") || o.equals("1st") ? 0
+					: o.startsWith("s") || o.equals("2nd") ? 1
+					: o.startsWith("t") || o.equals("3rd") ? 2
+					: o.startsWith("fo") || o.equals("4th") ? 3 : suggestedPlaces.size() - 1;
+			}
+			else if (GO_THERE.matcher(text).matches() || text.matches(".*\\b(there|it|that one|that place)$"))
+			{
+				index = 0;
+			}
+			if (index >= 0)
+			{
+				if (index >= suggestedPlaces.size())
+				{
+					return Reply.say("I only suggested " + suggestedPlaces.size() + (suggestedPlaces.size() == 1 ? " place." : " places."));
+				}
+				SageKnowledge.Entry chosen = suggestedPlaces.get(index);
+				lastTopic = chosen;
+				return Reply.guideTo(chosen);
+			}
+		}
+
 		String place = NAVIGATE.matcher(text).replaceAll(" ").trim();
 		SageKnowledge.Match match = place.isEmpty() ? null : knowledge.find(place);
 		SageKnowledge.Entry target = match == null ? null : match.entry;
@@ -961,7 +999,10 @@ class SageChat
 		if (MONEY_PLAN.matcher(text).find())
 		{
 			String combatMoney = suggestMonsters(knowledge, "for money", true);
-			return SageGuides.moneyPlan(toolbox, combatMoney);
+			List<SageKnowledge.Entry> fights = combatMoney == null ? Collections.emptyList() : new ArrayList<>(suggestedPlaces);
+			List<SageKnowledge.Entry> places = new ArrayList<>();
+			String plan = SageGuides.moneyPlan(toolbox, combatMoney, fights, knowledge, places);
+			return plan + offerToGuide(places);
 		}
 		Matcher training = TRAINING.matcher(text);
 		if (training.find())
@@ -981,10 +1022,11 @@ class SageChat
 				Matcher named = SKILL_NAME.matcher(text);
 				skill = named.find() ? named.group(1) : null;
 			}
-			String plan = SageGuides.trainingPlan(toolbox, skill);
+			List<SageKnowledge.Entry> places = new ArrayList<>();
+			String plan = SageGuides.trainingPlan(toolbox, skill, knowledge, places);
 			if (plan != null)
 			{
-				return plan;
+				return plan + offerToGuide(places);
 			}
 		}
 		if (KILL_SUGGESTION.matcher(text).find())
@@ -1215,6 +1257,7 @@ class SageChat
 		}
 		lastTopic = fits.get(0);
 		lastFact = Fact.WHERE;
+		suggestedPlaces = new ArrayList<>(fits.subList(0, Math.min(compact ? 3 : 4, fits.size())));
 		if (compact)
 		{
 			return "Fights that pay at your level: " + join(names, 3) + ".";
@@ -1240,7 +1283,7 @@ class SageChat
 		}
 		return pick("For combat level " + combat + goal + ", try ", "Good fights for you" + goal + ": ",
 			"At level " + combat + goal + ", I'd suggest ")
-			+ join(names, 4) + "." + notes + " Say \"take me to\" one of them and I'll show the way.";
+			+ join(names, 4) + "." + notes + offerToGuide(suggestedPlaces);
 	}
 
 	/** Expected Grand Exchange value of one kill's drops (rarity x price), from the drop tables we store. */
@@ -1307,6 +1350,22 @@ class SageChat
 			}
 		}
 		return false;
+	}
+
+	/** Remembers the recommended places and tells the player how to be guided there. */
+	private String offerToGuide(List<SageKnowledge.Entry> places)
+	{
+		suggestedPlaces = places;
+		if (places.isEmpty())
+		{
+			return "";
+		}
+		lastTopic = places.get(0);
+		if (places.size() == 1)
+		{
+			return " Say \"take me there\" and I'll show you the way to " + places.get(0).t + ".";
+		}
+		return " Say \"take me there\" for " + places.get(0).t + ", or \"the second one\" for " + places.get(1).t + ".";
 	}
 
 	// ================================================================ Small talk

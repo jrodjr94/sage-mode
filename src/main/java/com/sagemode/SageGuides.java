@@ -26,8 +26,9 @@ final class SageGuides
 		final boolean members;
 		final String sells;   // item priced on the Grand Exchange
 		final String where;
+		final String[] places;  // wiki titles to guide the player to, tried in order
 
-		MoneyMethod(String what, String skill, int level, boolean members, String sells, String where)
+		MoneyMethod(String what, String skill, int level, boolean members, String sells, String where, String... places)
 		{
 			this.what = what;
 			this.skill = skill;
@@ -35,22 +36,23 @@ final class SageGuides
 			this.members = members;
 			this.sells = sells;
 			this.where = where;
+			this.places = places;
 		}
 	}
 
 	private static final MoneyMethod[] MONEY = {
-		new MoneyMethod("Collecting cowhides", null, 1, false, "Cowhide", "the cow fields east of Lumbridge"),
-		new MoneyMethod("Killing chickens for feathers", null, 1, false, "Feather", "the chicken pens around Lumbridge"),
-		new MoneyMethod("Mining iron ore", "Mining", 15, false, "Iron ore", "Al Kharid or the south-east Varrock mine"),
-		new MoneyMethod("Fly fishing trout and salmon", "Fishing", 20, false, "Raw salmon", "Barbarian Village"),
-		new MoneyMethod("Mining coal", "Mining", 30, false, "Coal", "the Barbarian Village mine"),
-		new MoneyMethod("Chopping willow logs", "Woodcutting", 30, false, "Willow logs", "Draynor Village"),
-		new MoneyMethod("Telegrabbing Wines of Zamorak", "Magic", 33, false, "Wine of zamorak", "the Chaos Temple near Goblin Village"),
-		new MoneyMethod("Catching lobsters", "Fishing", 40, false, "Raw lobster", "Musa Point on Karamja"),
-		new MoneyMethod("Harpooning swordfish", "Fishing", 50, false, "Raw swordfish", "Musa Point on Karamja"),
-		new MoneyMethod("Chopping yew logs", "Woodcutting", 60, false, "Yew logs", "Edgeville or Falador"),
-		new MoneyMethod("Picking flax", null, 1, true, "Flax", "the flax field south of Seers' Village"),
-		new MoneyMethod("Spinning flax into bow strings", "Crafting", 10, true, "Bow string", "the spinning wheel in Seers' Village"),
+		new MoneyMethod("Collecting cowhides", null, 1, false, "Cowhide", "the cow fields east of Lumbridge", "Cow", "Lumbridge"),
+		new MoneyMethod("Killing chickens for feathers", null, 1, false, "Feather", "the chicken pens around Lumbridge", "Chicken", "Lumbridge"),
+		new MoneyMethod("Mining iron ore", "Mining", 15, false, "Iron ore", "Al Kharid or the south-east Varrock mine", "Al Kharid", "Varrock"),
+		new MoneyMethod("Fly fishing trout and salmon", "Fishing", 20, false, "Raw salmon", "Barbarian Village", "Barbarian Village"),
+		new MoneyMethod("Mining coal", "Mining", 30, false, "Coal", "the Barbarian Village mine", "Barbarian Village"),
+		new MoneyMethod("Chopping willow logs", "Woodcutting", 30, false, "Willow logs", "Draynor Village", "Draynor Village"),
+		new MoneyMethod("Telegrabbing Wines of Zamorak", "Magic", 33, false, "Wine of zamorak", "the Chaos Temple near Goblin Village", "Chaos Temple (Asgarnia)", "Goblin Village"),
+		new MoneyMethod("Catching lobsters", "Fishing", 40, false, "Raw lobster", "Musa Point on Karamja", "Musa Point", "Karamja"),
+		new MoneyMethod("Harpooning swordfish", "Fishing", 50, false, "Raw swordfish", "Musa Point on Karamja", "Musa Point", "Karamja"),
+		new MoneyMethod("Chopping yew logs", "Woodcutting", 60, false, "Yew logs", "Edgeville or Falador", "Edgeville", "Falador"),
+		new MoneyMethod("Picking flax", null, 1, true, "Flax", "the flax field south of Seers' Village", "Seers' Village"),
+		new MoneyMethod("Spinning flax into bow strings", "Crafting", 10, true, "Bow string", "the spinning wheel in Seers' Village", "Seers' Village"),
 	};
 
 	// ================================================================ Training routes
@@ -62,49 +64,51 @@ final class SageGuides
 		final int to;
 		final String what;
 		final String where;
+		final String[] places;  // wiki titles to guide the player to, tried in order
 
-		Step(int from, int to, String what, String where)
+		Step(int from, int to, String what, String where, String... places)
 		{
 			this.from = from;
 			this.to = to;
 			this.what = what;
 			this.where = where;
+			this.places = places;
 		}
 	}
 
 	private static final Step[] MELEE_FREE = {
-		new Step(1, 10, "kill chickens and cows", "around Lumbridge"),
-		new Step(10, 20, "fight goblins and Al Kharid warriors", "east of Lumbridge and in Al Kharid palace"),
-		new Step(20, 30, "fight barbarians or flesh crawlers", "in Barbarian Village or the Stronghold of Security"),
-		new Step(30, 40, "fight hill giants", "in Edgeville Dungeon (a brass key gives a shortcut)"),
-		new Step(40, 60, "fight moss giants", "in the Varrock Sewers"),
-		new Step(60, 99, "fight ogress warriors", "at Corsair Cove, after The Corsair Curse"),
+		new Step(1, 10, "kill chickens and cows", "around Lumbridge", "Cow", "Chicken", "Lumbridge"),
+		new Step(10, 20, "fight goblins and Al Kharid warriors", "east of Lumbridge and in Al Kharid palace", "Al Kharid warrior", "Goblin", "Al Kharid"),
+		new Step(20, 30, "fight barbarians or flesh crawlers", "in Barbarian Village or the Stronghold of Security", "Barbarian Village", "Stronghold of Security"),
+		new Step(30, 40, "fight hill giants", "in Edgeville Dungeon (a brass key gives a shortcut)", "Hill Giant", "Edgeville Dungeon"),
+		new Step(40, 60, "fight moss giants", "in the Varrock Sewers", "Moss giant", "Varrock Sewers"),
+		new Step(60, 99, "fight ogress warriors", "at Corsair Cove, after The Corsair Curse", "Ogress Warrior", "Corsair Cove"),
 	};
 	private static final Step[] MELEE_MEMBERS = {
-		new Step(1, 40, "fight sand crabs", "on the Hosidius coast in Great Kourend"),
-		new Step(40, 60, "fight sand crabs or ammonite crabs", "in Hosidius, or on Fossil Island after Bone Voyage"),
+		new Step(1, 40, "fight sand crabs", "on the Hosidius coast in Great Kourend", "Sand Crab", "Hosidius"),
+		new Step(40, 60, "fight sand crabs or ammonite crabs", "in Hosidius, or on Fossil Island after Bone Voyage", "Sand Crab", "Hosidius"),
 		new Step(60, 99, "do Slayer tasks or the Nightmare Zone", "(any Slayer master; the Nightmare Zone in Yanille needs several quests)"),
 	};
 	private static final Step[] FISHING = {
-		new Step(1, 20, "net shrimp and anchovies", "in Lumbridge Swamp or Draynor Village"),
-		new Step(20, 40, "fly fish trout and salmon (fly fishing rod and feathers)", "at Barbarian Village"),
-		new Step(40, 99, "catch lobsters with a lobster pot", "at Musa Point on Karamja"),
+		new Step(1, 20, "net shrimp and anchovies", "in Lumbridge Swamp or Draynor Village", "Draynor Village", "Lumbridge"),
+		new Step(20, 40, "fly fish trout and salmon (fly fishing rod and feathers)", "at Barbarian Village", "Barbarian Village"),
+		new Step(40, 99, "catch lobsters with a lobster pot", "at Musa Point on Karamja", "Musa Point", "Karamja"),
 	};
 	private static final Step[] WOODCUTTING = {
-		new Step(1, 15, "chop regular trees", "almost anywhere, e.g. around Lumbridge"),
-		new Step(15, 30, "chop oak trees", "in Draynor Village or west of Varrock"),
-		new Step(30, 60, "chop willow trees", "in Draynor Village"),
-		new Step(60, 99, "chop yew trees", "in Edgeville or Falador"),
+		new Step(1, 15, "chop regular trees", "almost anywhere, e.g. around Lumbridge", "Lumbridge"),
+		new Step(15, 30, "chop oak trees", "in Draynor Village or west of Varrock", "Draynor Village", "Varrock"),
+		new Step(30, 60, "chop willow trees", "in Draynor Village", "Draynor Village"),
+		new Step(60, 99, "chop yew trees", "in Edgeville or Falador", "Edgeville", "Falador"),
 	};
 	private static final Step[] MINING = {
-		new Step(1, 15, "mine copper and tin", "in Lumbridge Swamp or the south-east Varrock mine"),
-		new Step(15, 99, "mine iron ore, dropping it for speed", "in Al Kharid or the south-east Varrock mine"),
+		new Step(1, 15, "mine copper and tin", "in Lumbridge Swamp or the south-east Varrock mine", "Lumbridge", "Varrock"),
+		new Step(15, 99, "mine iron ore, dropping it for speed", "in Al Kharid or the south-east Varrock mine", "Al Kharid", "Varrock"),
 	};
 	private static final Step[] COOKING = {
-		new Step(1, 99, "cook the fish you catch, moving up as your Fishing grows", "on a range, like the one in Lumbridge Castle"),
+		new Step(1, 99, "cook the fish you catch, moving up as your Fishing grows", "on a range, like the one in Lumbridge Castle", "Lumbridge"),
 	};
 	private static final Step[] FIREMAKING = {
-		new Step(1, 15, "burn regular logs", "in any open space, like the Grand Exchange"),
+		new Step(1, 15, "burn regular logs", "in any open space, like the Grand Exchange", "Grand Exchange", "Varrock"),
 		new Step(15, 30, "burn oak logs", "in any open space"),
 		new Step(30, 99, "burn willow logs (maple logs from 45 on members)", "in any open space"),
 	};
@@ -116,11 +120,11 @@ final class SageGuides
 		new Step(1, 99, "bury bones; big bones from hill giants give much faster xp", ""),
 	};
 	private static final Step[] CRAFTING = {
-		new Step(1, 20, "make leather items from tanned cowhides", "(the tanner is in Al Kharid)"),
-		new Step(20, 99, "make gold jewellery, then gem jewellery", "at the Edgeville or Al Kharid furnace"),
+		new Step(1, 20, "make leather items from tanned cowhides", "(the tanner is in Al Kharid)", "Al Kharid"),
+		new Step(20, 99, "make gold jewellery, then gem jewellery", "at the Edgeville or Al Kharid furnace", "Edgeville", "Al Kharid"),
 	};
 	private static final Step[] RUNECRAFT = {
-		new Step(1, 99, "craft runes from rune essence (Rune Mysteries unlocks Runecraft)", "starting at the Air altar south of Falador"),
+		new Step(1, 99, "craft runes from rune essence (Rune Mysteries unlocks Runecraft)", "starting at the Air altar south of Falador", "Falador"),
 	};
 
 	// ================================================================ Milestones
@@ -133,7 +137,8 @@ final class SageGuides
 	// ================================================================ Answers
 
 	/** "How do I make money?" for this player: what they can do now, plus what to train next. */
-	static String moneyPlan(SageChat.Toolbox toolbox, String combatSuggestion)
+	static String moneyPlan(SageChat.Toolbox toolbox, String combatSuggestion, List<SageKnowledge.Entry> fightPlaces,
+		SageKnowledge knowledge, List<SageKnowledge.Entry> places)
 	{
 		int combat = toolbox.combatLevel();
 		boolean members = toolbox.membersWorld();
@@ -158,6 +163,7 @@ final class SageGuides
 		for (long[] o : order.subList(0, Math.min(3, order.size())))
 		{
 			MoneyMethod m = MONEY[(int) o[0]];
+			addPlace(knowledge, places, m.places);
 			String price = o[1] > 0 ? ", about " + String.format("%,d", o[1]) + " gp each" : "";
 			methods.add(m.what + " (" + m.where + price + ")");
 		}
@@ -175,8 +181,15 @@ final class SageGuides
 		if (combat >= 20 && combatSuggestion != null)
 		{
 			out.append(combatSuggestion).append(' ');
+			for (SageKnowledge.Entry fight : fightPlaces)
+			{
+				if (!places.contains(fight))
+				{
+					places.add(fight);
+				}
+			}
 		}
-		out.append(nextMilestone(toolbox));
+		out.append(nextMilestone(toolbox, knowledge, places));
 		if (!members)
 		{
 			out.append(" (Free-to-play only, since you're on a free world.)");
@@ -185,7 +198,7 @@ final class SageGuides
 	}
 
 	/** The next gear milestone, and the training spot for the player's current melee level. */
-	static String nextMilestone(SageChat.Toolbox toolbox)
+	static String nextMilestone(SageChat.Toolbox toolbox, SageKnowledge knowledge, List<SageKnowledge.Entry> places)
 	{
 		int attack = levelOf(toolbox, "Attack");
 		int strength = levelOf(toolbox, "Strength");
@@ -197,6 +210,10 @@ final class SageGuides
 			if (lowest < level && (!"dragon".equals(m[1]) || toolbox.membersWorld()))
 			{
 				Step step = stepFor(toolbox.membersWorld() ? MELEE_MEMBERS : MELEE_FREE, lowest);
+				if (step != null)
+				{
+					addPlace(knowledge, places, step.places);
+				}
 				return "Next goal: Attack and Defence " + level + " for " + m[1] + " gear (you're at " + attack
 					+ " Attack, " + strength + " Strength, " + defence + " Defence)."
 					+ (step != null ? " To get there, " + phrase(step) + "." : "");
@@ -210,7 +227,8 @@ final class SageGuides
 	}
 
 	/** "How do I train fishing?" -> the spot for the player's level, and the next one. Null if unknown skill. */
-	static String trainingPlan(SageChat.Toolbox toolbox, String skillWord)
+	static String trainingPlan(SageChat.Toolbox toolbox, String skillWord, SageKnowledge knowledge,
+		List<SageKnowledge.Entry> places)
 	{
 		String skill = normaliseSkill(skillWord);
 		Step[] route;
@@ -277,6 +295,14 @@ final class SageGuides
 				break;
 			}
 		}
+		if (now != null)
+		{
+			addPlace(knowledge, places, now.places);
+		}
+		if (next != null)
+		{
+			addPlace(knowledge, places, next.places);
+		}
 		String name = skill.equals("Combat") ? "combat" : skill;
 		StringBuilder out = new StringBuilder();
 		out.append("For ").append(name).append(" at level ").append(level).append(": ");
@@ -323,6 +349,27 @@ final class SageGuides
 				return "Hitpoints";
 			default:
 				return w.isEmpty() ? "Combat" : Character.toUpperCase(w.charAt(0)) + w.substring(1);
+		}
+	}
+
+	/** Adds the first of these wiki titles that the Sage can guide to (has map coordinates). */
+	private static void addPlace(SageKnowledge knowledge, List<SageKnowledge.Entry> places, String[] titles)
+	{
+		if (knowledge == null || places == null)
+		{
+			return;
+		}
+		for (String title : titles)
+		{
+			SageKnowledge.Entry e = knowledge.byTitle(title);
+			if (e != null && e.p != null && !e.p.isEmpty())
+			{
+				if (!places.contains(e))
+				{
+					places.add(e);
+				}
+				return;
+			}
 		}
 	}
 
