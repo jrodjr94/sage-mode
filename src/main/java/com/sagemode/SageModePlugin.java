@@ -716,9 +716,9 @@ public class SageModePlugin extends Plugin
 		SageKnowledge wiki = knowledge;
 		if (wiki == null)
 		{
-			return "A wise old wizard. He seems to know a lot about the world.";
+			return "A wise old spirit. He seems to know a lot about the world.";
 		}
-		return "A wise old wizard. His " + wiki.size() + " scrolls come from the " + wiki.source()
+		return "A wise old spirit. His " + wiki.size() + " scrolls come from the " + wiki.source()
 			+ " (CC BY-NC-SA 3.0).";
 	}
 

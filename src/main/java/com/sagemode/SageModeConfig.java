@@ -59,7 +59,7 @@ public interface SageModeConfig extends Config
 	enum Appearance
 	{
 		GHOSTLY_TWIN("Ghostly twin (experimental)"),
-		WIZARD("Wizard NPC");
+		WIZARD("NPC look (ID below)");
 
 		private final String label;
 
@@ -78,7 +78,7 @@ public interface SageModeConfig extends Config
 	@ConfigItem(
 			keyName = "appearance",
 			name = "Appearance",
-			description = "Wizard NPC: uses the NPC ID below. Ghostly twin: an experimental copy of your character in the Ghostly set; it may not display correctly yet.",
+			description = "NPC look: borrows the appearance of the NPC ID below (a Shade by default). Ghostly twin: an experimental copy of your character in the Ghostly set; it may not display correctly yet.",
 			position = 5
 	)
 	default Appearance appearance()
@@ -88,12 +88,12 @@ public interface SageModeConfig extends Config
 
 	@ConfigItem(
 			keyName = "npcModelId",
-			name = "Wizard look (NPC ID)",
-			description = "Used when Appearance is Wizard NPC: the NPC ID whose look Sage Aldric borrows. Find IDs in the OSRS Wiki infobox.",
+			name = "Look (NPC ID)",
+			description = "Used when Appearance is NPC look: the NPC ID whose appearance Sage Aldric borrows. Find IDs in the OSRS Wiki infobox. Wizard Mizgog is 7746.",
 			position = 6
 	)
 	default int npcModelId()
 	{
-		return 7746; // Wizard Mizgog's appearance
+		return 7258; // a Shade (Catacombs of Kourend version)
 	}
 }
