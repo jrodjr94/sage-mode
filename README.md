@@ -19,7 +19,21 @@ several questions in one message. Some examples:
 - About you: "can I do Dragon Slayer?", "what quests can I do?", "what should I kill?", "what's in my bank?", "how much xp to 70 cooking?"
 - Small talk: greetings, jokes, fun facts, the time and date
 
-When nothing else fits, he searches the text of every page he knows.
+When nothing else fits, he searches the text of every page he knows. He sticks to Gielinor: questions about the real
+world (homework, news, sums) get a polite, in-character "that's beyond my scrolls".
+
+## Word meanings
+
+To understand phrasings he has no rule for ("which creatures give dragon bones?", "how mighty am I?",
+"journey to Varrock"), Sage Aldric uses two small files in `src/main/resources/com/sagemode/`:
+
+- `language.bin.gz`: word vectors for 40,000 common English words, from
+  [GloVe](https://nlp.stanford.edu/projects/glove/) (Stanford NLP, Public Domain Dedication and License)
+- `synonyms.json.gz`: synonyms from [Open English WordNet](https://github.com/globalwordnet/english-wordnet) 2024
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), filtered with the vectors
+
+These only help him understand questions; all his answers still come from the wiki knowledge and your account.
+They're already included. To rebuild them (needs only Python 3): `py tools/language-builder/build_language.py`
 
 ## Wiki knowledge
 

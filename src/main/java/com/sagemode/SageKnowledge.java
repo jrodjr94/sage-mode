@@ -494,6 +494,12 @@ class SageKnowledge
 
 	// ---------------------------------------------------------------- Search
 
+	/** True if the word (lower case) is part of any page title or nickname, like "slayer" in "Slayer Tower". */
+	boolean isNameWord(String word)
+	{
+		return tokenIndex.containsKey(stem(word));
+	}
+
 	/** Finds the entry the question is about, or close alternatives if nothing fits well. */
 	Match find(String question)
 	{

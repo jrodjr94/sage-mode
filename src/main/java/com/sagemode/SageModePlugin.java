@@ -17,6 +17,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
+import java.util.Map;
+import java.util.List;
+import java.util.Collections;
 import java.util.zip.GZIPInputStream;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -172,6 +175,7 @@ public class SageModePlugin extends Plugin
 
 		knowledgeLoading = true;
 		executor.submit(this::loadKnowledge); // read the wiki file off the client thread
+		executor.submit(this::loadLanguage);
 
 		SageModePanel panel = new SageModePanel(
 			() -> clientThread.invokeLater(this::summonAndTalk),
@@ -225,6 +229,46 @@ public class SageModePlugin extends Plugin
 		{
 			knowledgeLoading = false;
 		}
+	}
+
+	/** Loads language.bin.gz and synonyms.json.gz, built by tools/language-builder. Optional. */
+	private void loadLanguage()
+	{
+		try (InputStream raw = SageModePlugin.class.getResourceAsStream("language.bin.gz"))
+		{
+			if (raw == null)
+			{
+				log.debug("No language file bundled; run tools/language-builder to create one");
+				return;
+			}
+			Map<String, List<String>> synonyms = Collections.emptyMap();
+			try (InputStream syn = SageModePlugin.class.getResourceAsStream("synonyms.json.gz"))
+			{
+				if (syn != null)
+				{
+					try (Reader reader = new InputStreamReader(new GZIPInputStream(syn), StandardCharsets.UTF_8))
+					{
+						SynonymFile file = gson.fromJson(reader, SynonymFile.class);
+						if (file != null && file.synonyms != null)
+						{
+							synonyms = file.synonyms;
+						}
+					}
+				}
+			}
+			LanguageModel language = LanguageModel.read(new GZIPInputStream(raw), synonyms);
+			conversation.setMeaning(new SageMeaning(language));
+			log.debug("Sage Mode loaded {} word meanings and {} synonym lists", language.size(), synonyms.size());
+		}
+		catch (Exception ex)
+		{
+			log.warn("Sage Mode couldn't load its language file", ex);
+		}
+	}
+
+	private static class SynonymFile
+	{
+		Map<String, List<String>> synonyms;
 	}
 
 	// ---------- Sidebar ----------

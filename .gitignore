@@ -11,3 +11,5 @@ nbproject/
 # Wiki builder download cache
 tools/wiki-builder/.cache/
 __pycache__/
+# Language builder download cache
+tools/language-builder/.cache/

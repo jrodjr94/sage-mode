@@ -6,11 +6,13 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -238,7 +240,7 @@ class SageChat
 	private static final Pattern NAVIGATE = p(
 		"\\b(take me to|take me|show me the way to|show me the way|show the way|guide me to|guide me|lead me to|lead me"
 			+ "|navigate to|navigate|path to|directions to|how do i get to|how to get to|how can i get to|bring me to"
-			+ "|walk me to|route to|way to get to)\\b");
+			+ "|walk me to|route to|way to get to|travel to|head to|get me to)\\b");
 	private static final Pattern STOP_NAVIGATION = p(
 		"^(stop|cancel|clear( the)? path|stop guiding|stop navigation|stop navigating|never mind|nevermind|nvm"
 			+ "|im here|i am here|i made it|im there)$");
@@ -378,9 +380,18 @@ class SageChat
 	/** What the Sage said about each suggested place, e.g. "Killing chickens for feathers", for "the feather one". */
 	private List<String> suggestedLabels = Collections.emptyList();
 
+	private volatile SageMeaning meaning;
+	private SageKnowledge wiki; // the scrolls in use for the current message
+
 	void setToolbox(Toolbox toolbox)
 	{
 		this.toolbox = toolbox;
+	}
+
+	/** Word meanings and synonyms, if the language file was built. Without it the Sage still works, just more literally. */
+	void setMeaning(SageMeaning meaning)
+	{
+		this.meaning = meaning;
 	}
 
 	/** Forget the conversation, for example after logging out. */
@@ -456,6 +467,7 @@ class SageChat
 
 	private Reply respondOne(String message, SageKnowledge knowledge, boolean knowledgeLoading)
 	{
+		wiki = knowledge;
 		String text = clean(message);
 		if (text.isEmpty())
 		{
@@ -498,6 +510,18 @@ class SageChat
 		if (knowledge != null && (NAVIGATE.matcher(text).find() || GO_THERE.matcher(text).matches()))
 		{
 			return guide(text, knowledge);
+		}
+		if (knowledge != null && meaning != null)
+		{
+			String familiar = familiar(text, knowledge); // "journey to varrock" -> "travel to varrock"
+			if (!familiar.equals(text) && NAVIGATE.matcher(familiar).find())
+			{
+				return guide(familiar, knowledge);
+			}
+		}
+		if (message != null && ARITHMETIC.matcher(message).find())
+		{
+			return Reply.say(pick(OFF_TOPIC_REPLIES));
 		}
 
 		String smallTalk = smallTalk(text, knowledge);
@@ -565,7 +589,152 @@ class SageChat
 			}
 		}
 
+		if (isOffTopic(text, knowledge))
+		{
+			return Reply.say(pick(OFF_TOPIC_REPLIES));
+		}
+		Reply understood = byMeaning(text, knowledge);
+		if (understood != null)
+		{
+			return understood;
+		}
 		return Reply.say(lookUp(text, knowledge));
+	}
+
+	// ================================================================ Staying in Gielinor
+
+	/** Real-world subjects. The Sage only knows the game; his word data is for understanding, not for facts. */
+	private static final Pattern OFF_TOPIC = Pattern.compile("\\b(homework|essay|maths?|equation|algebra|calculus|"
+		+ "capital of|president|prime minister|election|politics|political|crypto|bitcoin|recipe|"
+		+ "movies?|netflix|tv show|lyrics|translate|programming|javascript|real life|irl|in real world|"
+		+ "football|basketball|soccer|nba|nfl|covid|girlfriend|boyfriend|taxes|job interview|resume|"
+		+ "(write|make) (me )?(a|an) (essay|poem|email|letter|song)|\\d+ ?[-+*/x] ?\\d+)\\b");
+	/** Words that show it's about the game after all ("my real life stocks of lobsters" won't be turned away). */
+	private static final Pattern GAME_WORDS = Pattern.compile("\\b(osrs|runescape|rs|gielinor|in game|ingame|jagex|"
+		+ "runelite|quest|quests|skill|xp|level|levels|bank|grand exchange|ge|wiki|shop|store|general store)\\b");
+	private static final double OFF_TOPIC_SCORE = 0.80;
+	/** "2+2", "what is 12 * 7": sums the Sage leaves to the player. */
+	private static final Pattern ARITHMETIC = Pattern.compile("\\d\\s*[+*^=]\\s*\\d");
+
+	private static final String[] OFF_TOPIC_REPLIES = {
+		"That lies beyond the borders of Gielinor, traveller, and beyond my scrolls. Ask me of quests, monsters, items or places!",
+		"Alas, my scrolls only cover this realm. Ask me something about Gielinor and I'm all yours.",
+		"Outside matters, those. I'm a sage of Gielinor, not of your world. What can I tell you about the game?",
+		"Hmm, no scroll of mine speaks of that. I know quests, skills, monsters, items and places. Try me on those!",
+		"That's not my realm, friend. Ask me about RuneScape and I'll dig through the scrolls.",
+		"Ha! Wise as I am, I only know the lands of Gielinor. Got a game question for me?"};
+
+	/** True for questions about the real world rather than the game, unless they name something in the scrolls. */
+	private boolean isOffTopic(String text, SageKnowledge knowledge)
+	{
+		if (GAME_WORDS.matcher(text).find() || knowledge.find(text).entry != null)
+		{
+			return false;
+		}
+		if (OFF_TOPIC.matcher(text).find())
+		{
+			return true;
+		}
+		SageMeaning m = meaning;
+		return m != null && m.looksOffTopic(text, OFF_TOPIC_SCORE);
+	}
+
+	// ================================================================ Understanding by meaning
+
+	/** How close in meaning a question must be to an example question, and how far ahead of the runner-up. */
+	private static final double INTENT_SCORE = 0.85;
+	private static final double INTENT_MARGIN = 0.02;
+	private static final double FACT_SCORE = 0.88;
+
+	/**
+	 * When no rule understood the question as typed: swap unfamiliar words for familiar ones
+	 * ("obtain" -> "get"), then compare the question's meaning with example questions.
+	 */
+	private Reply byMeaning(String text, SageKnowledge knowledge)
+	{
+		SageMeaning m = meaning;
+		if (m == null || knowledge.find(text).entry != null)
+		{
+			return null; // it names something in the scrolls; the normal look-up handles it
+		}
+		String familiar = familiar(text, knowledge);
+		if (!familiar.equals(text))
+		{
+			Reply r = byRules(familiar, knowledge);
+			if (r != null)
+			{
+				return r;
+			}
+		}
+		SageMeaning.Match intent = m.closestIntent(familiar);
+		if (intent != null && intent.score >= INTENT_SCORE && intent.margin >= INTENT_MARGIN)
+		{
+			return byRules(intent.label, knowledge);
+		}
+		return null;
+	}
+
+	/** The rules that don't depend on a wiki page being named. */
+	private Reply byRules(String text, SageKnowledge knowledge)
+	{
+		if (NAVIGATE.matcher(text).find())
+		{
+			Reply r = guide(text, knowledge);
+			return r.navigate != null ? r : null;
+		}
+		String said = smallTalk(text, knowledge);
+		if (said == null)
+		{
+			said = accountQuestion(text, knowledge);
+		}
+		return said == null ? null : Reply.say(said);
+	}
+
+	private String familiar(String text, SageKnowledge knowledge)
+	{
+		SageMeaning m = meaning;
+		if (m == null)
+		{
+			return text;
+		}
+		Set<String> keep = new HashSet<>();
+		for (String w : text.split(" "))
+		{
+			if (knowledge != null && knowledge.isNameWord(w))
+			{
+				keep.add(w);
+			}
+		}
+		return m.familiarWords(text, keep);
+	}
+
+	/** The kind of fact a question asks about an entry: by rules first, then by meaning. */
+	private Fact factFor(String text, SageKnowledge.Entry e)
+	{
+		Fact fact = detectFact(text);
+		SageMeaning m = meaning;
+		if (fact != null || m == null)
+		{
+			return fact;
+		}
+		// Leave out the thing's own name, then see what the rest of the question means
+		Set<String> name = new HashSet<>(SageKnowledge.tokens(SageKnowledge.normalize(e.t)));
+		StringBuilder rest = new StringBuilder();
+		for (String w : text.split(" "))
+		{
+			if (!name.contains(SageKnowledge.tokens(w).isEmpty() ? w : SageKnowledge.tokens(w).get(0)))
+			{
+				rest.append(w).append(' ');
+			}
+		}
+		String words = rest.toString().trim();
+		if (SageMeaning.contentWords(words).isEmpty())
+		{
+			return null;
+		}
+		String familiar = m.familiarWords(words, Collections.emptySet());
+		fact = detectFact(familiar);
+		return fact != null ? fact : m.closestFact(familiar, FACT_SCORE);
 	}
 
 	// ================================================================ Looking things up
@@ -631,7 +800,7 @@ class SageChat
 	private String answerAbout(SageKnowledge.Entry e, String text)
 	{
 		suggestedPlaces = Collections.emptyList();
-		Fact fact = detectFact(text == null ? "" : text);
+		Fact fact = factFor(text == null ? "" : text, e);
 		lastTopic = e;
 		lastFact = fact == null ? Fact.SUMMARY : fact;
 		return answerFact(e, lastFact);
@@ -763,6 +932,16 @@ class SageChat
 				if (e.d != null && !e.d.isEmpty())
 				{
 					return pick(t + " is dropped by " + join(e.d, 5) + ".", "You can get " + t + " from " + join(e.d, 5) + ".");
+				}
+				if (kind.equals("monster") && wiki != null && !wiki.dropsOf(t).isEmpty())
+				{
+					List<String> drops = new ArrayList<>();
+					for (String[] drop : wiki.dropsOf(t))
+					{
+						drops.add(drop[0] + (drop[1] == null || drop[1].isEmpty() ? "" : " (" + drop[1] + ")"));
+					}
+					return pick(t + " drops " + join(drops, 8) + ".", "Slay " + t + " and you might get " + join(drops, 8) + ".",
+						"From " + t + ", expect " + join(drops, 8) + ".");
 				}
 				return kind.equals("item") ? pick("My scrolls don't list any monster that drops " + t + ". ", "No monster drops " + t + " as far as my scrolls know. ") + summaryOf(e) : summaryOf(e);
 			case QUEST_OF_ITEM:
