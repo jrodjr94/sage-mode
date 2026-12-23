@@ -84,6 +84,7 @@ public class SageModePlugin extends Plugin
 	private NavigationButton navButton;
 	private volatile SageKnowledge knowledge;
 	private volatile boolean knowledgeLoading;
+	private final SageChat conversation = new SageChat();
 
 	private RuneLiteObject sage;
 	private WorldPoint sageWorld;
@@ -252,6 +253,7 @@ public class SageModePlugin extends Plugin
 		if (event.getGameState() == GameState.LOGIN_SCREEN)
 		{
 			despawn();
+			conversation.reset();
 			hiddenBySetting = false;
 			spawnPending = config.spawnOnLogin();
 		}
@@ -561,31 +563,7 @@ public class SageModePlugin extends Plugin
 
 	private void reply(String question)
 	{
-		if (question == null || question.trim().isEmpty())
-		{
-			chat(NAME + ": Speak up, adventurer!");
-			return;
-		}
-
-		String answer = null;
-		SageKnowledge wiki = knowledge;
-		if (StarterKnowledge.isGreeting(question))
-		{
-			answer = StarterKnowledge.answer(question);
-		}
-		else if (wiki != null)
-		{
-			answer = wiki.answer(question);
-		}
-		else if (knowledgeLoading)
-		{
-			answer = "One moment, I'm still unrolling my scrolls. Ask me again shortly.";
-		}
-
-		if (answer == null)
-		{
-			answer = StarterKnowledge.answer(question); // small built-in list, then "I don't know"
-		}
+		String answer = conversation.respond(question, knowledge, knowledgeLoading);
 		chat(NAME + ": " + escapeTags(answer));
 	}
 
@@ -615,43 +593,5 @@ public class SageModePlugin extends Plugin
 	SageModeConfig provideConfig(ConfigManager configManager)
 	{
 		return configManager.getConfig(SageModeConfig.class);
-	}
-
-	// ---------- Tiny starter knowledge (replaced by wiki data later) ----------
-
-	static final class StarterKnowledge
-	{
-		private static final String[][] ENTRIES = {
-				{"hans", "Hans wanders the courtyard around Lumbridge Castle. Ask him how long you've been playing."},
-				{"cook", "Cook's Assistant: bring the Lumbridge Castle cook an egg, a bucket of milk and a pot of flour."},
-				{"whip", "The abyssal whip drops from abyssal demons (85 Slayer) and needs 70 Attack to wield."},
-				{"dragon bone", "Dragon bones drop from nearly every adult dragon and give 72 Prayer XP when buried."},
-				{"grand exchange", "The Grand Exchange stands in north-west Varrock."},
-				{"bond", "An Old School bond grants membership. You can buy one on the Grand Exchange with coins."},
-				{"zamorak", "Zamorak, god of chaos, once served Zaros and betrayed him with the Staff of Armadyl."},
-				{"99", "Level 99 takes 13,034,431 experience. You can keep earning up to 200 million."},
-		};
-
-		static boolean isGreeting(String question)
-		{
-			return question.toLowerCase().trim().matches("(hi|hello|hey|yo|sup|greetings)\\b.*");
-		}
-
-		static String answer(String question)
-		{
-			String q = question.toLowerCase();
-			if (isGreeting(question))
-			{
-				return "Greetings, traveller! Ask me of places, folk, items or quests.";
-			}
-			for (String[] entry : ENTRIES)
-			{
-				if (q.contains(entry[0]))
-				{
-					return entry[1];
-				}
-			}
-			return "Hmm, that is not written in any scroll I carry... yet.";
-		}
 	}
 }

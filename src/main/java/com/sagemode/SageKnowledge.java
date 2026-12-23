@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,7 +14,7 @@ import java.util.regex.Pattern;
 
 /**
  * Sage Aldric's offline knowledge: entries built from the OSRS Wiki by tools/wiki-builder,
- * plus a small search engine that matches a question to the best entry and words an answer.
+ * plus a search engine that matches a question to an entry and words an answer.
  */
 class SageKnowledge
 {
@@ -39,10 +40,31 @@ class SageKnowledge
 		List<Entry> entries;
 	}
 
-	private static final Set<String> STOP_WORDS = new HashSet<>(Arrays.asList((
-		"a an the is are was were be of to in on at for and or what whats where wheres who whos how do does did "
-			+ "i me my you your can could would should tell about find get it its this that there please sage which "
-			+ "with from any some am im give show know").split(" ")));
+	/** The result of a search: the best entry (if good enough) and close alternatives. */
+	static class Match
+	{
+		final Entry entry;          // null if nothing was good enough
+		final List<Entry> others;   // runners-up, for "did you mean"
+
+		Match(Entry entry, List<Entry> others)
+		{
+			this.entry = entry;
+			this.others = others;
+		}
+	}
+
+	/** Words that carry no meaning on their own. */
+	static final Set<String> STOP_WORDS = new HashSet<>(Arrays.asList((
+		"a an the is are was were be been of to in on at for and or but what whats where wheres who whos how "
+			+ "do does did i me my mine you your can could would should will tell about find get it its this that "
+			+ "there please sage which with from any some am im give show know let lets us we our ok okay so just "
+			+ "really very much more one he she they them his her their").split(" ")));
+
+	/** Words that describe what the player wants, not which thing they mean. Ignored when matching names. */
+	private static final Set<String> INTENT_WORDS = new HashSet<>(Arrays.asList((
+		"start begin started quest miniquest drop dropped obtain source requirement req need needed required "
+			+ "bring item supply location located found kill monster npc info information level guide explain "
+			+ "help where get got go place").split(" ")));
 
 	private static final Pattern WHERE = Pattern.compile("\\b(where|wheres|location|located|find|found|get to|go to)\\b");
 	private static final Pattern DROPS = Pattern.compile("\\b(drop|drops|dropped|obtain|get|got|source|sources)\\b");
@@ -50,15 +72,19 @@ class SageKnowledge
 	private static final Pattern REQS = Pattern.compile("\\b(req|reqs|requirement|requirements|need|needs|required)\\b");
 	private static final Pattern ITEMS = Pattern.compile("\\b(items|bring|supplies)\\b");
 
+	private static final double CONFIDENT = 65;   // score needed to answer
+	private static final double SUGGEST = 25;     // score needed to be offered as "did you mean"
+
 	private final List<Entry> entries;
-	private final List<String[]> names = new ArrayList<>();            // normalised title + nicknames per entry
-	private final Map<String, List<Integer>> nameTokens = new HashMap<>(); // word -> entries whose name has it
+	private final List<String[]> names = new ArrayList<>();                 // normalised title + nicknames
+	private final List<List<Set<String>>> nameTokenSets = new ArrayList<>(); // content words of each name
+	private final Map<String, List<Integer>> tokenIndex = new HashMap<>();  // word -> entries with it in a name
 	private final String source;
 
 	SageKnowledge(Data data)
 	{
-		this.entries = data.entries == null ? Collections.emptyList() : data.entries;
-		Object src = data.meta == null ? null : data.meta.get("source");
+		this.entries = data == null || data.entries == null ? Collections.emptyList() : data.entries;
+		Object src = data == null || data.meta == null ? null : data.meta.get("source");
 		this.source = src == null ? "OSRS Wiki" : src.toString();
 
 		for (int i = 0; i < entries.size(); i++)
@@ -74,17 +100,25 @@ class SageKnowledge
 				}
 			}
 			names.add(list.toArray(new String[0]));
-			Set<String> seen = new HashSet<>();
+
+			List<Set<String>> sets = new ArrayList<>();
+			Set<String> indexed = new HashSet<>();
 			for (String n : list)
 			{
-				for (String token : tokens(n))
+				Set<String> set = new LinkedHashSet<>(tokens(n));
+				if (!set.isEmpty())
 				{
-					if (seen.add(token))
+					sets.add(set);
+				}
+				for (String token : set)
+				{
+					if (indexed.add(token))
 					{
-						nameTokens.computeIfAbsent(token, x -> new ArrayList<>()).add(i);
+						tokenIndex.computeIfAbsent(token, x -> new ArrayList<>()).add(i);
 					}
 				}
 			}
+			nameTokenSets.add(sets);
 		}
 	}
 
@@ -98,7 +132,7 @@ class SageKnowledge
 		return source;
 	}
 
-	// ---------------------------------------------------------------- Search
+	// ---------------------------------------------------------------- Text helpers
 
 	static String normalize(String s)
 	{
@@ -119,86 +153,202 @@ class SageKnowledge
 			{
 				continue;
 			}
-			// simple plural handling: "demons" -> "demon", but keep "boss", "glass"
-			if (w.length() > 3 && w.endsWith("s") && !w.endsWith("ss"))
-			{
-				w = w.substring(0, w.length() - 1);
-			}
-			out.add(w);
+			out.add(stem(w));
 		}
 		return out;
 	}
 
-	/** Returns the best-matching entry, or null if nothing matches well enough. */
-	Entry find(String question)
+	/** Very small plural handling: "demons" -> "demon", "souls" -> "soul", but keep "boss", "glass". */
+	private static String stem(String w)
+	{
+		if (w.length() > 3 && w.endsWith("s") && !w.endsWith("ss"))
+		{
+			return w.substring(0, w.length() - 1);
+		}
+		return w;
+	}
+
+	/** Allows one typo in longer words: "abysal" finds "abyssal". */
+	static boolean closeEnough(String a, String b)
+	{
+		if (a.equals(b))
+		{
+			return true;
+		}
+		if (a.length() < 5 || b.length() < 5 || Math.abs(a.length() - b.length()) > 1)
+		{
+			return false;
+		}
+		int i = 0;
+		int j = 0;
+		int edits = 0;
+		while (i < a.length() && j < b.length())
+		{
+			if (a.charAt(i) == b.charAt(j))
+			{
+				i++;
+				j++;
+				continue;
+			}
+			if (++edits > 1)
+			{
+				return false;
+			}
+			if (a.length() > b.length())
+			{
+				i++;
+			}
+			else if (a.length() < b.length())
+			{
+				j++;
+			}
+			else
+			{
+				i++;
+				j++;
+			}
+		}
+		return edits + (a.length() - i) + (b.length() - j) <= 1;
+	}
+
+	// ---------------------------------------------------------------- Search
+
+	/** Finds the entry the question is about, or close alternatives if nothing fits well. */
+	Match find(String question)
 	{
 		String q = " " + normalize(question) + " ";
-		double[] score = new double[entries.size()];
 
-		// Whole names and nicknames mentioned in the question count most
+		// The meaningful words of the question, minus words that only say what the player wants
+		Set<String> qTokens = new LinkedHashSet<>();
+		for (String t : tokens(q.trim()))
+		{
+			if (!INTENT_WORDS.contains(t))
+			{
+				qTokens.add(t);
+			}
+		}
+
+		Map<Integer, Double> scores = new HashMap<>();
+
+		// 1. A whole name or nickname written in the question is the strongest sign
 		for (int i = 0; i < entries.size(); i++)
 		{
 			for (String n : names.get(i))
 			{
-				if (n.length() > 1 && q.contains(" " + n + " "))
+				if (n.length() > 1 && !STOP_WORDS.contains(n) && !INTENT_WORDS.contains(n) && q.contains(" " + n + " "))
 				{
-					score[i] = Math.max(score[i], 10 + n.length() / 4.0);
+					scores.merge(i, 100.0 + n.length(), Math::max);
 				}
 			}
 		}
 
-		// Then individual words that appear in a name
-		for (String token : new HashSet<>(tokens(q.trim())))
+		// 2. Otherwise, how much of the name and how much of the question overlap
+		if (!qTokens.isEmpty())
 		{
-			List<Integer> hits = nameTokens.get(token);
-			if (hits == null || hits.size() > 400)
+			Map<String, List<String>> expanded = new HashMap<>(); // question word -> index words it matches
+			for (String qt : qTokens)
 			{
-				continue; // too common to tell entries apart
+				List<String> matches = new ArrayList<>();
+				if (tokenIndex.containsKey(qt))
+				{
+					matches.add(qt);
+				}
+				else if (qt.length() >= 5)
+				{
+					for (String key : tokenIndex.keySet())
+					{
+						if (closeEnough(qt, key))
+						{
+							matches.add(key);
+						}
+					}
+				}
+				expanded.put(qt, matches);
 			}
-			for (int i : hits)
+
+			Set<Integer> candidates = new HashSet<>();
+			for (List<String> keys : expanded.values())
 			{
-				score[i] += 4;
+				for (String key : keys)
+				{
+					candidates.addAll(tokenIndex.get(key));
+				}
+			}
+
+			for (int i : candidates)
+			{
+				for (Set<String> nameSet : nameTokenSets.get(i))
+				{
+					int matched = 0;
+					for (String qt : qTokens)
+					{
+						for (String key : expanded.get(qt))
+						{
+							if (nameSet.contains(key))
+							{
+								matched++;
+								break;
+							}
+						}
+					}
+					if (matched == 0)
+					{
+						continue;
+					}
+					double nameCoverage = (double) matched / nameSet.size();
+					double questionCoverage = (double) matched / qTokens.size();
+					double score = 60 * nameCoverage + 40 * questionCoverage;
+					if (nameCoverage < 0.6)
+					{
+						// Only part of the name was mentioned ("soul" for "A Soul's Bane"): suggest, don't answer
+						score = Math.min(score, CONFIDENT - 1);
+					}
+					scores.merge(i, score, Math::max);
+				}
 			}
 		}
 
-		int best = -1;
-		for (int i = 0; i < score.length; i++)
+		List<Integer> ranked = new ArrayList<>(scores.keySet());
+		ranked.sort((x, y) ->
 		{
-			if (score[i] < 4)
+			int byScore = Double.compare(scores.get(y), scores.get(x));
+			return byScore != 0 ? byScore : Integer.compare(entries.get(x).t.length(), entries.get(y).t.length());
+		});
+
+		Entry best = null;
+		List<Entry> others = new ArrayList<>();
+		for (int i : ranked)
+		{
+			double score = scores.get(i);
+			if (best == null && score >= CONFIDENT)
 			{
-				continue;
+				best = entries.get(i);
 			}
-			if (best < 0 || score[i] > score[best]
-				|| (score[i] == score[best] && entries.get(i).t.length() < entries.get(best).t.length()))
+			else if (score >= SUGGEST && others.size() < 3)
 			{
-				best = i;
+				others.add(entries.get(i));
 			}
 		}
-		return best < 0 ? null : entries.get(best);
+		return new Match(best, others);
 	}
 
 	// ---------------------------------------------------------------- Answers
 
-	/** Words an answer for the question, or returns null if the Sage doesn't know. */
-	String answer(String question)
+	/** Words an answer about the given entry, shaped by what the question asks. */
+	static String answerAbout(Entry e, String question)
 	{
-		Entry e = find(question);
-		if (e == null)
-		{
-			return null;
-		}
 		String q = normalize(question);
 		String kind = e.k == null ? "" : e.k;
 
 		if (kind.equals("item") && DROPS.matcher(q).find() && e.d != null && !e.d.isEmpty())
 		{
-			return e.t + " is dropped by " + join(e.d, 5) + ".";
+			return e.t + ": dropped by " + join(e.d, 5) + ".";
 		}
 		if (kind.equals("quest"))
 		{
 			if (START.matcher(q).find() && e.field("start") != null)
 			{
-				return e.t + ": " + e.field("start");
+				return "To start " + e.t + ": " + e.field("start");
 			}
 			if (ITEMS.matcher(q).find() && e.field("items") != null)
 			{
@@ -219,11 +369,11 @@ class SageKnowledge
 			}
 			if (kind.equals("quest") && e.field("start") != null)
 			{
-				return e.t + " starts here: " + e.field("start");
+				return "To start " + e.t + ": " + e.field("start");
 			}
 			if (kind.equals("item") && e.d != null && !e.d.isEmpty())
 			{
-				return e.t + " is dropped by " + join(e.d, 5) + ".";
+				return e.t + ": dropped by " + join(e.d, 5) + ".";
 			}
 		}
 
