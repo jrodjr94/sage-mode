@@ -174,12 +174,13 @@ class AccountTools implements SageChat.Toolbox
 		WorldPoint here = playerLocation();
 		if (here == null)
 		{
-			return "I can't tell where you are just now.";
+			return Say.pick("I can't tell where you are just now.", "My crystal ball is cloudy. Ask me again in a moment.");
 		}
 		String place = nearestPlace();
 		String world = onMembersWorld() ? "a members world" : "a free-to-play world";
 		String coords = " (" + here.getX() + ", " + here.getY() + (here.getPlane() > 0 ? ", floor " + here.getPlane() : "") + ")";
-		return (place != null ? "You're near " + place : "You're somewhere I don't have a name for") + coords
+		return (place != null ? Say.pick("You're near ", "You're around ", "We're close to ") + place
+			: Say.pick("You're somewhere I don't have a name for", "This spot isn't in my scrolls by name")) + coords
 			+ ", on " + world + ".";
 	}
 
@@ -392,20 +393,20 @@ class AccountTools implements SageChat.Toolbox
 			QuestState state = questState(gameQuest);
 			if (state == QuestState.FINISHED)
 			{
-				return "You've already completed " + quest.t + ".";
+				return Say.pick("You've already completed " + quest.t + ".", quest.t + "? Done and dusted.", "You finished " + quest.t + " already. Well done!");
 			}
 			if (state == QuestState.IN_PROGRESS)
 			{
-				return "You've already started " + quest.t + ". " + startHint(quest);
+				return Say.pick("You've already started " + quest.t + ". ", "You're partway through " + quest.t + ". ") + startHint(quest);
 			}
 		}
 
 		List<String> missing = missingRequirements(quest, gameQuest);
 		if (missing.isEmpty())
 		{
-			return "Yes! You meet the requirements for " + quest.t + ". " + startHint(quest);
+			return Say.pick("Yes! You meet the requirements for " + quest.t + ". ", "You're ready for " + quest.t + ". ", "Good news: nothing stops you from doing " + quest.t + ". ") + startHint(quest);
 		}
-		return "Not yet. For " + quest.t + " you still need: " + String.join("; ", missing) + ".";
+		return Say.pick("Not yet. For " + quest.t + " you still need: ", "Almost. " + quest.t + " still needs: ", "Not quite. You're missing: ") + String.join("; ", missing) + ".";
 	}
 
 	@Override
@@ -445,16 +446,16 @@ class AccountTools implements SageChat.Toolbox
 		}
 		if (started.isEmpty() && ready.isEmpty())
 		{
-			return "I can't find a quest you're ready for right now. Train up a little and ask me again.";
+			return Say.pick("I can't find a quest you're ready for right now. Train up a little and ask me again.", "Nothing fits just yet. A few more levels and you'll have options.");
 		}
 		StringBuilder out = new StringBuilder();
 		if (!ready.isEmpty())
 		{
-			out.append("You can start: ").append(listSome(ready, 6)).append(". ");
+			out.append(Say.pick("You can start: ", "Quests ready for you: ", "You qualify for: ")).append(listSome(ready, 6)).append(". ");
 		}
 		if (!started.isEmpty())
 		{
-			out.append("Already in progress: ").append(listSome(started, 4)).append(".");
+			out.append(Say.pick("Already in progress: ", "Don't forget the ones you've started: ", "Still unfinished: ")).append(listSome(started, 4)).append(".");
 		}
 		return out.toString().trim();
 	}
@@ -479,8 +480,9 @@ class AccountTools implements SageChat.Toolbox
 		}
 		long ge = itemManager.getItemPrice(best.getId());
 		long alch = itemManager.getItemComposition(best.getId()).getHaPrice();
-		return best.getName() + " sells for about " + coins(ge) + " on the Grand Exchange. High alchemy gives "
-			+ coins(alch) + ".";
+		return Say.pick(best.getName() + " sells for about " + coins(ge) + " on the Grand Exchange. High alchemy gives " + coins(alch) + ".",
+			best.getName() + " goes for around " + coins(ge) + " on the GE, or " + coins(alch) + " if you high alch it.",
+			"The GE has " + best.getName() + " at about " + coins(ge) + ". High alch: " + coins(alch) + ".");
 	}
 
 	@Override
@@ -493,16 +495,18 @@ class AccountTools implements SageChat.Toolbox
 		}
 		if (level < 2 || level > Experience.MAX_REAL_LEVEL)
 		{
-			return "Levels go from 1 to " + Experience.MAX_REAL_LEVEL + ", traveller.";
+			return Say.pick("Levels go from 1 to ", "Skills only go up to level ") + Experience.MAX_REAL_LEVEL + ", traveller.";
 		}
 		int current = client.getSkillExperience(skill);
 		int target = Experience.getXpForLevel(level);
 		if (current >= target)
 		{
-			return "You're already level " + client.getRealSkillLevel(skill) + " " + skill.getName() + ".";
+			return Say.pick("You're already level ", "Already there! You're level ") + client.getRealSkillLevel(skill) + " " + skill.getName() + ".";
 		}
-		return "You need " + String.format("%,d", target - current) + " more " + skill.getName()
-			+ " xp to reach level " + level + ".";
+		String xp = String.format("%,d", target - current);
+		return Say.pick("You need " + xp + " more " + skill.getName() + " xp to reach level " + level + ".",
+			"That's " + xp + " " + skill.getName() + " xp to go until " + level + ".",
+			level + " " + skill.getName() + " is " + xp + " xp away.");
 	}
 
 	@Override
@@ -516,8 +520,10 @@ class AccountTools implements SageChat.Toolbox
 		int level = client.getRealSkillLevel(skill);
 		int boosted = client.getBoostedSkillLevel(skill);
 		String extra = boosted != level ? " (currently " + boosted + " with boosts or drains)" : "";
-		return "Your " + skill.getName() + " level is " + level + extra + ", with "
-			+ String.format("%,d", client.getSkillExperience(skill)) + " xp.";
+		String xp = String.format("%,d", client.getSkillExperience(skill));
+		return Say.pick("Your " + skill.getName() + " level is " + level + extra + ", with " + xp + " xp.",
+			"You're level " + level + " " + skill.getName() + extra + " (" + xp + " xp).",
+			level + " " + skill.getName() + extra + ", " + xp + " xp in total.");
 	}
 
 	// ---------------------------------------------------------------- Requirement checking

@@ -332,7 +332,8 @@ public class SageModePlugin extends Plugin
 					{
 						despawn();
 						hiddenBySetting = true;
-						chat("Sage Aldric vanishes in a puff of smoke.");
+						chat(Say.pick("Sage Aldric vanishes in a puff of smoke.", "With a swirl of his robes, Sage Aldric is gone.",
+						"Sage Aldric bows and fades from view.", "Poof! Sage Aldric disappears."));
 					}
 				}
 				else if (hiddenBySetting && client.getGameState() == GameState.LOGGED_IN)
@@ -355,7 +356,7 @@ public class SageModePlugin extends Plugin
 				Model model = buildSageModel();
 				if (model == null)
 				{
-					chat("Sage Aldric couldn't take that form. He keeps his current look.");
+					chat(Say.pick("Sage Aldric couldn't take that form. He keeps his current look.", "That form escapes him. Sage Aldric stays as he is."));
 					return;
 				}
 				sage.setModel(model);
@@ -409,7 +410,10 @@ public class SageModePlugin extends Plugin
 		{
 			hiddenBySetting = false;
 			despawn();
-			chat("Sage Aldric fades away as you walk off. Click the button to call him back.");
+			chat(Say.pick("Sage Aldric fades away as you walk off. Click the button to call him back.",
+				"You wander off, and Sage Aldric drifts away. Summon him again any time.",
+				"Sage Aldric waves goodbye as you leave. Click the button to bring him back.",
+				"Out of earshot! Sage Aldric fades away until you call him again."));
 		}
 	}
 
@@ -425,7 +429,8 @@ public class SageModePlugin extends Plugin
 			hiddenBySetting = false;
 			despawn();
 			chatboxPanelManager.close();
-			chat("Sage Aldric vanishes in a puff of smoke.");
+			chat(Say.pick("Sage Aldric vanishes in a puff of smoke.", "With a swirl of his robes, Sage Aldric is gone.",
+						"Sage Aldric bows and fades from view.", "Poof! Sage Aldric disappears."));
 			return;
 		}
 		summonAndTalk();
@@ -472,7 +477,7 @@ public class SageModePlugin extends Plugin
 			Model model = buildSageModel();
 			if (model == null)
 			{
-				chat("Sage Aldric could not appear. Check his Appearance in the plugin settings.");
+				chat(Say.pick("Sage Aldric could not appear. Check his Appearance in the plugin settings.", "Something blocked the summoning. Check Sage Aldric's Appearance setting."));
 				return;
 			}
 			sage = client.createRuneLiteObject();
@@ -484,7 +489,9 @@ public class SageModePlugin extends Plugin
 
 		if (firstAppearance)
 		{
-			chat("Sage Aldric appears beside you.");
+			chat(Say.pick("Sage Aldric appears beside you.", "With a crackle of magic, Sage Aldric arrives.",
+				"Sage Aldric steps out of thin air beside you.", "Poof! Sage Aldric is here.",
+				"Sage Aldric materialises, scrolls in hand."));
 		}
 	}
 
@@ -727,7 +734,8 @@ public class SageModePlugin extends Plugin
 				.setType(MenuAction.RUNELITE)
 				.onClick(e -> {
 					despawn();
-					chat("Sage Aldric vanishes in a puff of smoke.");
+					chat(Say.pick("Sage Aldric vanishes in a puff of smoke.", "With a swirl of his robes, Sage Aldric is gone.",
+						"Sage Aldric bows and fades from view.", "Poof! Sage Aldric disappears."));
 				});
 
 		client.createMenuEntry(-1)
@@ -764,7 +772,7 @@ public class SageModePlugin extends Plugin
 		else if (reply.stopNavigation)
 		{
 			String stopped = navigator.stop();
-			answer = stopped != null ? stopped : "I'm not guiding you anywhere right now.";
+			answer = stopped != null ? stopped : Say.pick("I'm not guiding you anywhere right now.", "There's no path to clear, traveller.", "We weren't headed anywhere!");
 		}
 		chat(NAME + ": " + escapeTags(answer));
 	}
@@ -774,9 +782,10 @@ public class SageModePlugin extends Plugin
 		SageKnowledge wiki = knowledge;
 		if (wiki == null)
 		{
-			return "A wise old wizard. He seems to know a lot about the world.";
+			return Say.pick("A wise old wizard. He seems to know a lot about the world.", "A learned wizard with a beard full of secrets.");
 		}
-		return "A wise old wizard. His " + wiki.size() + " scrolls come from the " + wiki.source()
+		return Say.pick("A wise old wizard. His ", "A scholarly wizard carrying ", "A well-read wizard. He keeps ")
+			+ String.format("%,d", wiki.size()) + " scrolls from the " + wiki.source()
 			+ " (CC BY-NC-SA 3.0).";
 	}
 

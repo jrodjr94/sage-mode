@@ -182,16 +182,18 @@ class SageNavigator
 			destination = null;
 			destinationName = null;
 			return entry.t + (nearest.getY() > 9000 ? " is underground" : " is up on the surface")
-				+ ", and I can't point you straight there. With the Shortest Path plugin installed, "
-				+ "I can draw the whole route.";
+				+ pick(", and I can't point you straight there. With the Shortest Path plugin installed, I can draw the whole route.",
+				", so my arrow would only confuse you. Install the Shortest Path plugin and I can map the full route.");
 		}
 
 		client.setHintArrow(nearest);
 		usingShortestPath = false;
 		return pick(entry.t + " lies about ", entry.t + " is roughly ", "Head for " + entry.t + ", about ")
 			+ here.distanceTo2D(nearest) + " tiles " + direction(here, nearest)
-			+ floorHint(here, nearest) + ". I've placed an arrow on your minimap. "
-			+ "(With the Shortest Path plugin installed, I can draw the whole route, teleports included.)";
+			+ floorHint(here, nearest) + pick(". I've placed an arrow on your minimap. ", ". Follow the arrow on your minimap. ",
+			". Look for my arrow on the minimap. ")
+			+ pick("(With the Shortest Path plugin installed, I can draw the whole route, teleports included.)",
+			"(Install Shortest Path and I can plot the full route, teleports and all.)");
 	}
 
 	/** Stops guiding. Returns what the Sage says, or null if he wasn't guiding. */

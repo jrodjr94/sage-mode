@@ -153,6 +153,36 @@ class SageChat
 			{"grats", "gz"}, {"congrats", "gz"}, {"gratz", "gz"}, {"ge", "grand exchange"},
 			{"qp", "quest points"}, {"qps", "quest points"}, {"cb", "combat"}, {"inv", "inventory"},
 			{"invy", "inventory"}, {"f2p", "free to play"}, {"p2p", "members"},
+			// more OSRS shorthand: places, gods, gear, quests and activities
+			{"ardy", "ardougne"}, {"cammy", "camelot"}, {"edge", "edgeville"}, {"zammy", "zamorak"}, {"sara", "saradomin"}, {"arma", "armadyl"}, {"addy", "adamant"}, {"mith", "mithril"}, {"dhide", "dragonhide"}, {"lobs", "lobsters"},
+			{"ess", "essence"}, {"pess", "pure essence"}, {"tele", "teleport"}, {"teles", "teleports"},
+			{"tab", "tablet"}, {"tabs", "tablets"}, {"pot", "potion"}, {"pots", "potions"}, {"ppot", "prayer potion"},
+			{"ppots", "prayer potions"}, {"stam", "stamina potion"}, {"stams", "stamina potions"}, {"alch", "alchemy"}, {"alching", "alchemy"},
+			{"halch", "high alchemy"}, {"kc", "kill count"}, {"pk", "player killing"}, {"pking", "player killing"},
+			{"bis", "best in slot"}, {"spec", "special attack"}, {"rcb", "rune crossbow"}, {"dfs", "dragonfire shield"},
+			{"bgs", "bandos godsword"}, {"ags", "armadyl godsword"}, {"sgs", "saradomin godsword"},
+			{"zgs", "zamorak godsword"}, {"tbow", "twisted bow"}, {"bp", "toxic blowpipe"}, {"msb", "magic shortbow"},
+			{"gwd", "god wars dungeon"}, {"nmz", "nightmare zone"}, {"kq", "kalphite queen"},
+			{"mm", "monkey madness"}, {"mm1", "monkey madness i"}, {"mm2", "monkey madness ii"},
+			{"rfd", "recipe for disaster"}, {"dt", "desert treasure"}, {"dt1", "desert treasure i"},
+			{"dt2", "desert treasure ii"}, {"ds2", "dragon slayer ii"}, {"sote", "song of the elves"},
+			{"rm", "rune mysteries"}, {"wgs", "while guthix sleeps"}, {"fc", "fight caves"}, {"gp/hr", "gp per hour"},
+			{"xp/hr", "xp per hour"}, {"gph", "gp per hour"}, {"xph", "xp per hour"}, {"tok", "tokkul"},
+			{"mory", "morytania"}, {"kour", "kourend"}, {"zeah", "kourend"}, {"wildy", "wilderness"},
+			// internet, gen z, UK, Aus/NZ and general slang
+			{"prolly", "probably"}, {"probs", "probably"}, {"finna", "going to"}, {"boutta", "about to"},
+			{"ofc", "of course"}, {"nvm", "nevermind"}, {"tyvm", "thanks"}, {"ta", "thanks"}, {"thnks", "thanks"},
+			{"thankies", "thanks"}, {"np", "no problem"}, {"yw", "you are welcome"}, {"wb", "welcome back"},
+			{"gm", "good morning"}, {"reckon", "think"}, {"arvo", "afternoon"}, {"wagwan", "whats up"},
+			{"wassup", "whats up"}, {"wsup", "whats up"}, {"gday", "hello"}, {"howzit", "hello"}, {"heyo", "hey"},
+			{"whatchu", "what you"}, {"wachu", "what you"}, {"plox", "please"}, {"pleez", "please"}, {"dat", "that"},
+			{"da", "the"}, {"dis", "this"}, {"dem", "them"}, {"yer", "your"}, {"youse", "you"}, {"aint", "is not"},
+			{"aight", "alright"}, {"ight", "alright"}, {"aite", "alright"}, {"yea", "yes"}, {"yeh", "yes"},
+			{"yah", "yes"}, {"ye", "yes"}, {"yup", "yes"}, {"naw", "no"}, {"nah", "no"}, {"fs", "yes"},
+			{"gotchu", "ok"}, {"tho", "though"}, {"thru", "through"}, {"cos", "because"}, {"coz", "because"},
+			{"cause", "because"}, {"luv", "love"}, {"nite", "night"}, {"2day", "today"}, {"2nite", "tonight"},
+			{"2moro", "tomorrow"}, {"l8r", "later"}, {"gr8", "great"}, {"m8", "mate"}, {"some1", "someone"},
+			{"any1", "anyone"}, {"every1", "everyone"}, {"y", "why"}, {"n", "and"}, {"bcuz", "because"},
 		};
 		for (String[] p : pairs)
 		{
@@ -162,13 +192,18 @@ class SageChat
 			"deadass", "tf", "lowkey", "highkey", "fr", "frfr", "ong", "bruh", "bro", "dude", "fam", "son",
 			"literally", "mad", "hella", "wicked", "yo", "um", "uh", "umm", "uhh", "pls", "please",
 			"sage", "aldric", "actually", "basically", "just", "real", "quick", "quickly", "exactly",
-			"jawn", "bruv", "mate", "lol", "lmao", "haha");
+			"jawn", "bruv", "mate", "lol", "lmao", "haha", "ngl", "tbh", "tbf", "imo", "imho", "ikr", "smh", "istg",
+			"innit", "cheeky", "homie", "homies", "pal", "chief", "buddy", "bud", "lad", "lads", "mate", "m8", "yall",
+			"anyways", "anyway", "honestly", "genuinely", "seriously", "rly", "really", "pretty", "totally", "lowkey",
+			"kinda", "sorta", "xd", "lul", "kek", "pog", "poggers", "omg", "omfg", "wtf", "lmfao", "rofl", "nocap");
 	}
 
 	/** Lower-cases, rewrites slang, drops filler and squashes stretched words ("whyyy" -> "why"). */
 	static String clean(String message)
 	{
-		String normalized = SageKnowledge.normalize(message == null ? "" : message);
+		String normalized = SageKnowledge.normalize(message == null ? "" : message)
+			.replaceAll("\\bno cap\\b", "nocap")
+			.replaceAll("\\bd (?=[a-z])", "dragon ");  // "d scim", "d bones", "d hide" mean dragon
 		String[] words = normalized.split(" ");
 		StringBuilder out = new StringBuilder();
 		for (String raw : words)
@@ -454,7 +489,7 @@ class SageChat
 			{
 				if (index >= suggestedPlaces.size())
 				{
-					return Reply.say("I only suggested " + suggestedPlaces.size() + (suggestedPlaces.size() == 1 ? " place." : " places."));
+					return Reply.say(pick("I only suggested ", "There were just ", "I named only ") + suggestedPlaces.size() + (suggestedPlaces.size() == 1 ? " place." : " places."));
 				}
 				lastTopic = suggestedPlaces.get(index);
 				return Reply.guideTo(suggestedPlaces.get(index));
@@ -497,7 +532,7 @@ class SageChat
 		if (knowledge == null)
 		{
 			return Reply.say(knowledgeLoading
-				? "One moment, I'm still unrolling my scrolls. Ask me again shortly."
+				? pick("One moment, I'm still unrolling my scrolls. Ask me again shortly.", "Patience! My scrolls are still being unpacked.")
 				: "My scrolls are empty! Build the wiki knowledge file to fill them.");
 		}
 
@@ -509,7 +544,7 @@ class SageChat
 
 		if (MORE.matcher(text).matches())
 		{
-			return Reply.say(lastTopic == null ? "More about what, traveller? Ask me of something first." : details(lastTopic));
+			return Reply.say(lastTopic == null ? pick("More about what, traveller? Ask me of something first.", "Tell you more about what? Ask me something first!") : details(lastTopic));
 		}
 		if (WHY.matcher(text).find() && SageKnowledge.tokens(text).size() <= 2)
 		{
@@ -623,7 +658,7 @@ class SageChat
 				}
 				if (kind.equals("quest") && (value = e.field("start")) != null)
 				{
-					return "To start " + t + ": " + value + navHint(e);
+					return pick("To start " + t + ": ", t + " begins here: ") + value + navHint(e);
 				}
 				if (kind.equals("item") && e.d != null && !e.d.isEmpty())
 				{
@@ -674,7 +709,8 @@ class SageChat
 				{
 					return kind.equals("monster") ? t + " doesn't need a Slayer level to fight." : missing("a Slayer level for " + t, e);
 				}
-				return "You need " + value + " Slayer to fight " + t + "." + compareSkill("Slayer", value);
+				return pick("You need " + value + " Slayer to fight " + t + ".", t + " needs " + value + " Slayer.",
+					"Slayer " + value + " is required for " + t + ".") + compareSkill("Slayer", value);
 			case AGGRESSIVE:
 				if ((value = e.field("aggressive")) == null)
 				{
@@ -698,18 +734,18 @@ class SageChat
 			case ITEMS:
 				if ((value = e.field("items")) != null)
 				{
-					return "For " + t + ", bring: " + value;
+					return pick("For " + t + ", bring: ", "Pack these for " + t + ": ", "You'll need: ") + value;
 				}
 				return kind.equals("quest") ? t + " doesn't need any items up front." : missing("what to bring for " + t, e);
 			case KILLS:
 				if ((value = e.field("kills")) != null)
 				{
-					return "During " + t + " you'll fight: " + value;
+					return pick("During " + t + " you'll fight: ", "Expect to face: ", "Fights in " + t + ": ") + value;
 				}
-				return kind.equals("quest") ? "You won't need to fight anything in " + t + "." : missing("what you fight in " + t, e);
+				return kind.equals("quest") ? pick("You won't need to fight anything in " + t + ".", "No fighting needed in " + t + ".") : missing("what you fight in " + t, e);
 			case RECOMMENDED:
 				return (value = e.field("recommended")) != null
-					? "Recommended for " + t + ": " + value
+					? pick("Recommended for " + t + ": ", "Good to have for " + t + ": ") + value
 					: missing("recommendations for " + t, e);
 			case START:
 				return (value = e.field("start")) != null
@@ -728,7 +764,7 @@ class SageChat
 				{
 					return pick(t + " is dropped by " + join(e.d, 5) + ".", "You can get " + t + " from " + join(e.d, 5) + ".");
 				}
-				return kind.equals("item") ? "My scrolls don't list any monster that drops " + t + ". " + summaryOf(e) : summaryOf(e);
+				return kind.equals("item") ? pick("My scrolls don't list any monster that drops " + t + ". ", "No monster drops " + t + " as far as my scrolls know. ") + summaryOf(e) : summaryOf(e);
 			case QUEST_OF_ITEM:
 				if ((value = e.field("quest")) == null || value.equalsIgnoreCase("no"))
 				{
@@ -798,7 +834,7 @@ class SageChat
 		}
 		String text = out.toString().trim();
 		return text.isEmpty()
-			? "That's all my scrolls hold on " + e.t + "."
+			? pick("That's all my scrolls hold on " + e.t + ".", "I've told you everything I know about " + e.t + ".")
 			: pick("More on " + e.t + ": ", "Let me see... ", "") + text;
 	}
 
@@ -866,7 +902,7 @@ class SageChat
 			}
 			if (index >= suggestedPlaces.size())
 			{
-				return Reply.say("I only suggested " + suggestedPlaces.size() + (suggestedPlaces.size() == 1 ? " place." : " places."));
+				return Reply.say(pick("I only suggested ", "There were just ", "I named only ") + suggestedPlaces.size() + (suggestedPlaces.size() == 1 ? " place." : " places."));
 			}
 			if (index >= 0)
 			{
@@ -892,9 +928,11 @@ class SageChat
 				{
 					titles.add(e.t);
 				}
-				return Reply.say("Which place do you mean? Perhaps " + orList(titles) + "?");
+				return Reply.say(pick("Which place do you mean? Perhaps ", "Where exactly? Maybe ", "Do you mean ") + orList(titles) + "?");
 			}
-			return Reply.say("Where to, traveller? Try \"take me to Lumbridge\" or \"show me the way to Hans\".");
+			return Reply.say(pick("Where to, traveller? Try \"take me to Lumbridge\" or \"show me the way to Hans\".",
+				"Take you where? Name a place, person or monster, like \"take me to Varrock\".",
+				"I'd love to guide you, but where to? Try \"lead me to the Grand Exchange\"."));
 		}
 		lastTopic = target;
 		if ((target.p == null || target.p.isEmpty()) && target.d != null)
@@ -911,7 +949,8 @@ class SageChat
 		}
 		if (target.p == null || target.p.isEmpty())
 		{
-			return Reply.say("I know of " + target.t + ", but my scrolls don't say where to find it on the map.");
+			return Reply.say(pick("I know of " + target.t + ", but my scrolls don't say where to find it on the map.",
+				"My scrolls mention " + target.t + ", but not where it lies."));
 		}
 		return Reply.guideTo(target);
 	}
@@ -981,7 +1020,7 @@ class SageChat
 		if (MY_NAME.matcher(text).find())
 		{
 			String name = toolbox.playerName();
-			return name == null ? "I don't know your name yet, traveller."
+			return name == null ? pick("I don't know your name yet, traveller.", "You haven't told me your name!")
 				: pick("You're " + name + ", of course!", "Your name is " + name + ". I never forget a face... or a username.");
 		}
 		if (MY_VALUE.matcher(text).find())
@@ -990,9 +1029,11 @@ class SageChat
 			long value = toolbox.itemsValue(where);
 			if (value < 0)
 			{
-				return "Open your bank once so I can see what's inside, then ask me again.";
+				return pick("Open your bank once so I can see what's inside, then ask me again.", "I haven't seen your bank yet. Open it once and ask again.", "Show me your bank first (just open it) and I'll tell you.");
 			}
-			return "Your " + where + " is worth about " + String.format("%,d", value) + " coins on the Grand Exchange.";
+			String gp = String.format("%,d", value);
+			return pick("Your " + where + " is worth about " + gp + " coins on the Grand Exchange.",
+				"By GE prices, your " + where + " comes to roughly " + gp + " gp.", "About " + gp + " coins' worth, by my count.");
 		}
 		if (MY_ITEMS.matcher(text).find())
 		{
@@ -1001,11 +1042,12 @@ class SageChat
 			Map<String, Integer> list = toolbox.items(where);
 			if (list == null)
 			{
-				return "Open your bank once so I can see what's inside, then ask me again.";
+				return pick("Open your bank once so I can see what's inside, then ask me again.", "I haven't seen your bank yet. Open it once and ask again.", "Show me your bank first (just open it) and I'll tell you.");
 			}
 			if (list.isEmpty())
 			{
-				return where.equals("equipment") ? "You're not wearing anything!" : "Your " + where + " is empty.";
+				return where.equals("equipment") ? pick("You're not wearing anything!", "Not a stitch of gear on you!")
+					: pick("Your " + where + " is empty.", "Nothing in your " + where + " at all.");
 			}
 			List<String> names = new ArrayList<>();
 			for (Map.Entry<String, Integer> i : list.entrySet())
@@ -1014,7 +1056,8 @@ class SageChat
 			}
 			long value = toolbox.itemsValue(where);
 			String worth = value > 0 ? " Worth about " + String.format("%,d", value) + " coins." : "";
-			return (where.equals("equipment") ? "You're wearing: " : "In your " + where + ": ") + join(names, 10) + "." + worth;
+			return (where.equals("equipment") ? pick("You're wearing: ", "Your gear: ") : pick("In your " + where + ": ", "Your " + where + " holds: "))
+				+ join(names, 10) + "." + worth;
 		}
 		// "how do I make money?" and "what should I kill for money?" -> a plan that fits the player
 		if (MONEY_PLAN.matcher(text).find())
@@ -1147,9 +1190,9 @@ class SageChat
 			+ "|\\b(kill|do|fight|farm) for (money|gp|profit|cash|gold)\\b|\\b(best|good|easy) (money|gp)\\b"
 			+ "|\\bmoney (method|methods|maker|makers)\\b|\\bhow (do|can|should) i (get|make) (money|gp|gold)\\b");
 	private static final Pattern TRAINING = p(
-		"\\bhow (?:do|should|can|would) i (?:train|level|get better at|improve|raise) (?:my )?([a-z]+)"
+		"\\bhow (?:do|should|can|would|does) (?:i|you|one) (?:train|level|get better at|improve|raise) (?:my |your )?([a-z]+)"
 			+ "|\\bhow to (?:train|level) (?:my )?([a-z]+)"
-			+ "|\\bwhere (?:should|do|can) i (?:train|level) (?:my )?([a-z]+)"
+			+ "|\\bwhere (?:should|do|can) (?:i|you) (?:train|level) (?:my |your )?([a-z]+)"
 			+ "|\\btrain(?:ing)? (?:guide|spot|spots|method|methods|route|plan) for (?:my )?([a-z]+)"
 			+ "|\\bbest (?:way|place|spot) to (?:train|level) (?:my )?([a-z]+)"
 			+ "|\\b([a-z]+) training (?:guide|spot|spots|route|plan|tips)\\b"
@@ -1226,9 +1269,11 @@ class SageChat
 			}
 			if (bossesOk)
 			{
-				return "No boss suits you yet at combat level " + combat + ". Train up a little and ask me again!";
+				return pick("No boss suits you yet at combat level " + combat + ". Train up a little and ask me again!",
+					"Bosses would flatten you at combat " + combat + ", I'm afraid. Let's build you up first.");
 			}
-			return "I can't think of a good match for combat level " + combat + " right now. Try a Slayer master for a task!";
+			return pick("I can't think of a good match for combat level " + combat + " right now. Try a Slayer master for a task!",
+				"Nothing in my scrolls fits combat " + combat + " and your gear just now. A Slayer task is a fine alternative.");
 		}
 
 		// Score: closer is better; then the goal decides
@@ -1294,7 +1339,7 @@ class SageChat
 		suggestedLabels = new ArrayList<>(shown.values());
 		if (compact)
 		{
-			return "Fights that pay at your level: " + join(names, 3) + ".";
+			return pick("Fights that pay at your level: ", "For combat money: ", "Worth fighting for coin: ") + join(names, 3) + ".";
 		}
 
 		String goal = money ? " for money" : xp ? " for xp" : "";
@@ -1532,11 +1577,13 @@ class SageChat
 		}
 		if (text.matches(".*\\b(are you (real|an ai|a bot|a robot|human|alive|chatgpt|claude|a person)|is this a bot|you a bot)\\b.*"))
 		{
-			return "I'm a helper built into the Sage Mode plugin, not a real person. Offline, I answer from the OSRS Wiki and your own account; I can't think beyond my scrolls.";
+			return pick("I'm a helper built into the Sage Mode plugin, not a real person. Offline, I answer from the OSRS Wiki and your own account; I can't think beyond my scrolls.",
+				"Honestly? I'm part of the Sage Mode plugin, not a person. I know what's in my wiki scrolls and your account, nothing more.");
 		}
 		if (text.matches(".*\\b(who made you|who created you|who built you|where do you come from|where are you from)\\b.*"))
 		{
-			return "I was conjured by the Sage Mode plugin, with my scrolls copied from the OSRS Wiki (CC BY-NC-SA).";
+			return pick("I was conjured by the Sage Mode plugin, with my scrolls copied from the OSRS Wiki (CC BY-NC-SA).",
+				"The Sage Mode plugin brought me to life, and the OSRS Wiki (CC BY-NC-SA) filled my scrolls.");
 		}
 		if (text.matches(".*\\b(how old are you|your age)\\b.*"))
 		{
@@ -1544,7 +1591,8 @@ class SageChat
 		}
 		if (text.matches(".*\\b(where do you live|where is your home|your house)\\b.*"))
 		{
-			return "Wherever you summon me! Though I keep a cosy corner in the Wizards' Tower library.";
+			return pick("Wherever you summon me! Though I keep a cosy corner in the Wizards' Tower library.",
+				"In the margins of my scrolls, mostly. And beside you, whenever you call.");
 		}
 		if (text.matches(".*\\bfavou?rite (skill|monster|quest|food|colou?r|place|item|spell|boss)\\b.*"))
 		{
@@ -1576,15 +1624,16 @@ class SageChat
 		}
 		if (text.matches(".*\\b(weather|is it raining|is it cold|is it sunny)\\b.*"))
 		{
-			return "Always fair in Lumbridge, snowy in the north, and roasting in the Kharidian Desert. Bring waterskins!";
+			return pick("Always fair in Lumbridge, snowy in the north, and roasting in the Kharidian Desert. Bring waterskins!",
+				"Gielinor never rains on a quest, traveller. Well, except in Morytania.");
 		}
 		if (text.matches(".*\\b(what time is it|whats the time)\\b.*"))
 		{
-			return "By my candle, it's " + LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a")) + ".";
+			return pick("By my candle, it's ", "My hourglass says ", "It's ") + LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a")) + ".";
 		}
 		if (text.matches(".*\\b(what day is it|whats the date|todays date|what is the date)\\b.*"))
 		{
-			return "Today is " + LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy")) + ".";
+			return pick("Today is ", "It's ") + LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy")) + ".";
 		}
 		if (knowledge != null && text.matches(".*\\b(fun fact|random fact|did you know|teach me something|tell me something|surprise me|interesting fact|tell me a fact)\\b.*"))
 		{
@@ -1596,11 +1645,11 @@ class SageChat
 		}
 		if (knowledge != null && text.matches(".*\\btell me a (story|tale|legend)\\b.*"))
 		{
-			return "Gather round... " + randomFact(knowledge);
+			return pick("Gather round... ", "Ah, a tale. ", "Let me tell you something. ") + randomFact(knowledge);
 		}
 		if (text.matches("^(help|commands|what can you do|what do you know|how do (i|you) (use|work)|what can i ask|how does this work|what are you for)$"))
 		{
-			return "Ask me things like: where is Hans? What drops dragon bones? Can I do Dragon Slayer? What should I kill? "
+			return pick("Ask me things like: ", "Try asking: ", "I can help with questions like: ") + "where is Hans? What drops dragon bones? Can I do Dragon Slayer? What should I kill? "
 				+ "How much is a lobster worth? How much xp to 70 cooking? What's in my bank? Or say \"take me to Lumbridge\".";
 		}
 		if (text.matches("^(thanks|thank you|thank u|cheers|appreciate it|much appreciated|thanks a lot|thanks so much)$"))
@@ -1621,7 +1670,61 @@ class SageChat
 		{
 			return pick("Heh. Laughter keeps the beard white and the mind sharp.", "Glad I amuse you!", "Ho ho!");
 		}
-		if (text.matches("^(ok|okay|cool|nice|great|awesome|interesting|good to know|got it|i see|alright|sweet|neat|perfect|noted|true|fair|fair enough|word|bet|say less)$"))
+		// gamer and internet small talk
+		if (text.matches("^(gg|ggs|good game|gg ez|ggez|gg wp|wp|well played)$"))
+		{
+			return pick("GG indeed! Another fine adventure.", "Well played, traveller.", "GG! On to the next one.");
+		}
+		if (text.matches("^(ez|easy|too easy|ez clap|ezpz|easy peasy)$"))
+		{
+			return pick("Easy for you, perhaps! The goblins would disagree.", "Ha! Confidence suits you.", "Too easy? Then aim higher next time.");
+		}
+		if (text.matches("^(rip|f|rip me|press f|big rip|i died|i just died|died)$"))
+		{
+			return pick("Rest in pieces. Death's Domain is a short walk from Lumbridge, at least.",
+				"Oof. Gather your things and try again, traveller.", "F. We've all been there. Even me, once, to a chicken.");
+		}
+		if (text.matches("^(w|dub|big w|huge w|massive w|thats a w|ws)$"))
+		{
+			return pick("A W indeed! Well earned.", "Victory! I'll note it in my scrolls.", "Huge W, traveller.");
+		}
+		if (text.matches("^(l|big l|huge l|thats an l|massive l|took an l)$"))
+		{
+			return pick("An L today, a W tomorrow.", "Shake it off. Every adventurer takes a loss now and then.", "Ouch. Better luck next time!");
+		}
+		if (text.matches("^(afk|bye for now|one sec|hold on|wait|1 sec|one moment|hang on|give me a sec|let me a sec)$"))
+		{
+			return pick("Take your time. I'll be here.", "I'll keep the scrolls warm.", "No rush, traveller.");
+		}
+		if (text.matches("^(welcome back|im back|back|i am back|ive returned)$"))
+		{
+			return pick("Welcome back! What would you like to know?", "Ah, you've returned! Ask away.", "Good to see you again.");
+		}
+		if (text.matches("^(no problem|you are welcome|youre welcome|no worries|all good|dont mention it)$"))
+		{
+			return pick("Always a pleasure.", "Kind of you.", "Ha, the manners on you!");
+		}
+		if (text.matches("^(cap|thats cap|capping|you are capping|youre capping|stop capping|lies|liar|thats a lie)$"))
+		{
+			return pick("Cap? Never! I only repeat what's in my scrolls.", "I speak only truth, traveller. Blame the wiki if I'm wrong.");
+		}
+		if (text.matches("^(based|bussin|goated|fire|lit|dope|sick|valid|slaps|elite|clean|nuts|insane|crazy|wild)$"))
+		{
+			return pick("I'll take that as high praise.", "Splendid, isn't it?", "Glad you approve!", "Indeed, most excellent.");
+		}
+		if (text.matches("^(mid|meh|boring|trash advice|bad advice)$"))
+		{
+			return pick("Mid? I'll try harder, traveller.", "Tough crowd! Ask me something else and I'll do better.");
+		}
+		if (text.matches("^(bruh|bro|dude|bruv|mate|smh|ffs|omg|wtf|sheesh|yikes|oof|damn|dang|welp)$"))
+		{
+			return pick("Indeed.", "My thoughts exactly.", "Quite.", "Hmm. Anything I can help with?");
+		}
+		if (text.matches("^(sus|kind of sus|thats sus|very sus)$"))
+		{
+			return pick("Suspicious? Me? I'm an open book. Several thousand, in fact.", "Nothing sus here, just scrolls.");
+		}
+		if (text.matches("^(ok|okay|cool|nice|great|awesome|interesting|good to know|got it|i see|alright|sweet|neat|perfect|noted|true|fair|fair enough|word|bet|say less|sounds good|okey|kool|solid)$"))
 		{
 			return pick("Anything else you'd like to know?", "Glad to help.", "Indeed.", "What next, traveller?");
 		}
@@ -1631,11 +1734,11 @@ class SageChat
 		}
 		if (text.matches("^sit$"))
 		{
-			return "I have stood for three hundred years. I shall not sit now.";
+			return pick("I have stood for three hundred years. I shall not sit now.", "Sit? Ha! Wizards don't do that emote.");
 		}
 		if (text.matches("^(are you there|you there|anyone there|still there)$"))
 		{
-			return "I'm here, traveller. Ask away.";
+			return pick("I'm here, traveller. Ask away.", "Right here! What do you need?", "Still here, scrolls at the ready.");
 		}
 		if (pendingChoices.isEmpty() && text.matches("^(no|nope|nah)$"))
 		{
@@ -1667,7 +1770,7 @@ class SageChat
 				return pick("Did you know? ", "Here's one: ", "A fact from my scrolls: ") + e.s;
 			}
 		}
-		return "My scrolls are shy today. Ask me about something specific!";
+		return pick("My scrolls are shy today. Ask me about something specific!", "Hmm, nothing comes to mind. Ask me about something!");
 	}
 
 	// ================================================================ Helpers
