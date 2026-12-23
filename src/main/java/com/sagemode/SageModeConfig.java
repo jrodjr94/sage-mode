@@ -91,7 +91,7 @@ public interface SageModeConfig extends Config
 	@ConfigItem(
 			keyName = "appearance",
 			name = "Appearance",
-			description = "NPC look: borrows the appearance of the NPC ID below (a Shade by default). Ghostly twin: an experimental copy of your character in the Ghostly set; it may not display correctly yet.",
+			description = "NPC look: borrows the appearance of the NPC ID below (the Air wizard by default). Ghostly twin: an experimental copy of your character in the Ghostly set; it may not display correctly yet.",
 			position = 5
 	)
 	default Appearance appearance()
@@ -107,6 +107,6 @@ public interface SageModeConfig extends Config
 	)
 	default int npcModelId()
 	{
-		return 6740; // a Shade (Stronghold of Security version)
+		return 1559; // the Air wizard
 	}
 }
