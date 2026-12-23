@@ -56,11 +56,41 @@ public interface SageModeConfig extends Config
 		return false;
 	}
 
+	enum Appearance
+	{
+		GHOSTLY_TWIN("Ghostly twin of me"),
+		WIZARD("Wizard NPC");
+
+		private final String label;
+
+		Appearance(String label)
+		{
+			this.label = label;
+		}
+
+		@Override
+		public String toString()
+		{
+			return label;
+		}
+	}
+
+	@ConfigItem(
+			keyName = "appearance",
+			name = "Appearance",
+			description = "Ghostly twin: a copy of your character wearing the full Ghostly set. Wizard NPC: uses the NPC ID below.",
+			position = 5
+	)
+	default Appearance appearance()
+	{
+		return Appearance.GHOSTLY_TWIN;
+	}
+
 	@ConfigItem(
 			keyName = "npcModelId",
 			name = "Wizard look (NPC ID)",
-			description = "The NPC ID whose appearance Sage Aldric borrows. Find IDs in the OSRS Wiki infobox.",
-			position = 5
+			description = "Used when Appearance is Wizard NPC: the NPC ID whose look Sage Aldric borrows. Find IDs in the OSRS Wiki infobox.",
+			position = 6
 	)
 	default int npcModelId()
 	{

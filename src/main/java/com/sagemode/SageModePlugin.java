@@ -30,6 +30,7 @@ import net.runelite.api.Model;
 import net.runelite.api.ModelData;
 import net.runelite.api.NPCComposition;
 import net.runelite.api.Player;
+import net.runelite.api.PlayerComposition;
 import net.runelite.api.RuneLiteObject;
 import net.runelite.api.Tile;
 import net.runelite.api.coords.LocalPoint;
@@ -38,6 +39,7 @@ import net.runelite.api.events.CommandExecuted;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.MenuEntryAdded;
+import net.runelite.api.kit.KitType;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -66,6 +68,14 @@ public class SageModePlugin extends Plugin
 {
 	private static final String NAME = "<col=ffff00>Sage Aldric</col>";
 	private static final int SEARCH_RADIUS = 4; // how far (in steps) to look for a free tile
+
+	// The Ghostly set (item IDs from the OSRS Wiki)
+	private static final int GHOSTLY_BOOTS = 6106;
+	private static final int GHOSTLY_ROBE_TOP = 6107;
+	private static final int GHOSTLY_ROBE_BOTTOM = 6108;
+	private static final int GHOSTLY_HOOD = 6109;
+	private static final int GHOSTLY_GLOVES = 6110;
+	private static final int GHOSTLY_CLOAK = 6111;
 
 	@Inject private Client client;
 	@Inject private ClientThread clientThread;
@@ -108,7 +118,7 @@ public class SageModePlugin extends Plugin
 			{
 				return e;
 			}
-			clientThread.invokeLater(SageModePlugin.this::summonAndTalk);
+			clientThread.invokeLater(SageModePlugin.this::toggleSage);
 			e.consume(); // stop the click from also walking your character
 			return e;
 		}
@@ -294,7 +304,7 @@ public class SageModePlugin extends Plugin
 				}
 			});
 		}
-		else if ("npcModelId".equals(event.getKey()))
+		else if ("npcModelId".equals(event.getKey()) || "appearance".equals(event.getKey()))
 		{
 			// Swap his appearance in place if he's standing beside you
 			clientThread.invoke(() ->
@@ -303,10 +313,10 @@ public class SageModePlugin extends Plugin
 				{
 					return;
 				}
-				Model model = buildNpcModel(config.npcModelId());
+				Model model = buildSageModel();
 				if (model == null)
 				{
-					chat("No NPC has that ID. Sage Aldric keeps his current look.");
+					chat("Sage Aldric couldn't take that form. He keeps his current look.");
 					return;
 				}
 				sage.setModel(model);
@@ -324,6 +334,24 @@ public class SageModePlugin extends Plugin
 	}
 
 	// ---------- Summoning ----------
+
+	/** The floating button: summons the Sage if he's away, dismisses him if he's here. */
+	private void toggleSage()
+	{
+		if (client.getGameState() != GameState.LOGGED_IN)
+		{
+			return;
+		}
+		if (config.showNpc() && sage != null && sage.isActive())
+		{
+			hiddenBySetting = false;
+			despawn();
+			chatboxPanelManager.close();
+			chat("Sage Aldric vanishes in a puff of smoke.");
+			return;
+		}
+		summonAndTalk();
+	}
 
 	private void summonAndTalk()
 	{
@@ -363,10 +391,10 @@ public class SageModePlugin extends Plugin
 
 		if (sage == null)
 		{
-			Model model = buildNpcModel(config.npcModelId());
+			Model model = buildSageModel();
 			if (model == null)
 			{
-				chat("Sage Aldric could not appear. Check the NPC ID in the plugin settings.");
+				chat("Sage Aldric could not appear. Check his Appearance in the plugin settings.");
 				return;
 			}
 			sage = client.createRuneLiteObject();
@@ -467,7 +495,26 @@ public class SageModePlugin extends Plugin
 			return;
 		}
 		sage.setLocation(local, sageWorld.getPlane());
+		sage.setOrientation(facePlayer());
 		sage.setActive(true);
+	}
+
+	/** Turns the Sage toward the player. Orientation: 0 south, 512 west, 1024 north, 1536 east. */
+	private int facePlayer()
+	{
+		Player player = client.getLocalPlayer();
+		if (player == null || sageWorld == null)
+		{
+			return 0;
+		}
+		WorldPoint p = player.getWorldLocation();
+		int dx = p.getX() - sageWorld.getX();
+		int dy = p.getY() - sageWorld.getY();
+		if (Math.abs(dx) >= Math.abs(dy))
+		{
+			return dx > 0 ? 1536 : 512;
+		}
+		return dy > 0 ? 1024 : 0;
 	}
 
 	private void despawn()
@@ -478,6 +525,70 @@ public class SageModePlugin extends Plugin
 			sage = null;
 		}
 		sageWorld = null;
+	}
+
+	private Model buildSageModel()
+	{
+		if (config.appearance() == SageModeConfig.Appearance.GHOSTLY_TWIN)
+		{
+			Player player = client.getLocalPlayer();
+			return player == null ? null : buildGhostlyTwin(player);
+		}
+		return buildNpcModel(config.npcModelId());
+	}
+
+	/**
+	 * Builds a copy of the player's character (body, skin, hair) wearing the full Ghostly set.
+	 * It swaps the gear on the player's appearance for a moment, takes the model, then puts the
+	 * real gear straight back. This happens only in your client; nothing is sent to the game.
+	 */
+	private Model buildGhostlyTwin(Player player)
+	{
+		PlayerComposition look = player.getPlayerComposition();
+		if (look == null)
+		{
+			return null;
+		}
+		int[] gear = look.getEquipmentIds();
+		int[] saved = gear.clone();
+		int offset = itemOffset(look, gear);
+		try
+		{
+			gear[KitType.HEAD.getIndex()] = GHOSTLY_HOOD + offset;
+			gear[KitType.TORSO.getIndex()] = GHOSTLY_ROBE_TOP + offset;
+			gear[KitType.LEGS.getIndex()] = GHOSTLY_ROBE_BOTTOM + offset;
+			gear[KitType.HANDS.getIndex()] = GHOSTLY_GLOVES + offset;
+			gear[KitType.BOOTS.getIndex()] = GHOSTLY_BOOTS + offset;
+			gear[KitType.CAPE.getIndex()] = GHOSTLY_CLOAK + offset;
+			gear[KitType.WEAPON.getIndex()] = 0;
+			gear[KitType.SHIELD.getIndex()] = 0;
+			gear[KitType.AMULET.getIndex()] = 0;
+			look.setHash();
+			return player.getModel();
+		}
+		finally
+		{
+			System.arraycopy(saved, 0, gear, 0, gear.length);
+			look.setHash();
+		}
+	}
+
+	/**
+	 * The appearance array stores worn items as (item ID + offset). Work the offset out from
+	 * something the player is wearing, so it keeps working if the game changes it.
+	 */
+	private static int itemOffset(PlayerComposition look, int[] gear)
+	{
+		for (KitType slot : KitType.values())
+		{
+			int item = look.getEquipmentId(slot);
+			int raw = gear[slot.getIndex()];
+			if (item > 0 && raw > item)
+			{
+				return raw - item;
+			}
+		}
+		return 2048; // the current offset, used if the player is wearing nothing
 	}
 
 	/** Builds a model from an NPC's appearance (its model parts merged together). */

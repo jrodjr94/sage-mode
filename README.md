@@ -2,7 +2,9 @@
 
 A RuneLite plugin featuring **Sage Aldric**, a client-side wizard who answers your questions about Gielinor.
 
-- Floating wizard button (hold Alt and drag to move) and a hotkey (Alt+S by default) to summon him and ask a question
+- Floating wizard button (hold Alt and drag to move): click to summon Sage Aldric and ask a question, click again to dismiss him
+- A hotkey (Alt+S by default) to summon him and ask a question
+- Appearance: a ghostly twin of your character in the full Ghostly set (default), or any NPC's look
 - He only appears on a walkable tile next to you, and only you can see him
 - Right-click his tile to Talk-to, Examine or Dismiss him
 
