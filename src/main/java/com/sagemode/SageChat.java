@@ -513,7 +513,7 @@ class SageChat
 					return Reply.say(pick("I only suggested ", "There were just ", "I named only ") + suggestedPlaces.size() + (suggestedPlaces.size() == 1 ? " place." : " places."));
 				}
 				lastTopic = suggestedPlaces.get(index);
-				return Reply.guideTo(suggestedPlaces.get(index));
+				return Reply.guideTo(reachable(suggestedPlaces.get(index)));
 			}
 		}
 		if (knowledge != null && (NAVIGATE.matcher(text).find() || GO_THERE.matcher(text).matches()))
@@ -668,34 +668,121 @@ class SageChat
 	}
 
 	/**
-	 * Whether the player can get to a monster: the quests its own page asks for, and at least one of the
-	 * areas it lives in that isn't locked behind an unfinished quest.
+	 * The areas where this player can fight a monster: no members areas on free worlds, no Wilderness unless
+	 * they're fine with it, and nothing behind an unfinished quest. Empty if there's nowhere to go.
 	 */
-	private boolean canReach(SageKnowledge knowledge, SageKnowledge.Entry monster)
+	private List<SageKnowledge.Area> openAreas(SageKnowledge knowledge, SageKnowledge.Entry monster, boolean wildernessOk)
 	{
-		if (!questsDone(monster.q))
+		List<SageKnowledge.Area> open = new ArrayList<>();
+		if (monster.qo || !questsDone(monster.q))
 		{
-			return false;
+			return open;
 		}
-		String spawns = monster.field("spawns");
-		if (spawns == null)
+		for (SageKnowledge.Area area : areasOf(monster))
 		{
-			return true;
-		}
-		boolean anyOpen = false;
-		boolean anyKnown = false;
-		for (String area : spawns.split("\\s*,\\s*"))
-		{
-			SageKnowledge.Entry place = knowledge.byTitle(area);
-			if (place == null)
+			if (area.m && !onMembersWorld() || !wildernessOk && inWilderness(area))
 			{
-				anyOpen = true; // not a page we know; don't hold it against the monster
 				continue;
 			}
-			anyKnown = true;
-			anyOpen |= questsDone(place.q);
+			// "Stronghold of Security: Pit of Pestilence" and "Corsair Cove Dungeon - west" belong to the first part
+			SageKnowledge.Entry place = knowledge.byTitle(area.n);
+			if (place == null)
+			{
+				place = knowledge.byTitle(area.n.split(":| - | \\(")[0].trim());
+			}
+			if (place != null && (!questsDone(place.q) || !onMembersWorld() && membersOnly(place)))
+			{
+				continue;
+			}
+			open.add(area);
 		}
-		return anyOpen || !anyKnown;
+		return open;
+	}
+
+	/** A monster's areas; knowledge files from before areas were stored only have a list of names. */
+	private static List<SageKnowledge.Area> areasOf(SageKnowledge.Entry monster)
+	{
+		if (monster.sp != null && !monster.sp.isEmpty())
+		{
+			return monster.sp;
+		}
+		List<SageKnowledge.Area> areas = new ArrayList<>();
+		String spawns = monster.field("spawns");
+		if (spawns != null)
+		{
+			String[] names = spawns.split("\\s*,\\s*");
+			for (String name : names)
+			{
+				SageKnowledge.Area area = new SageKnowledge.Area();
+				area.n = name;
+				area.p = names.length == 1 ? monster.p : null;
+				areas.add(area);
+			}
+		}
+		return areas;
+	}
+
+	/** The open area closest to the player; areas with no coordinates come last. */
+	private static SageKnowledge.Area nearestArea(int[] here, List<SageKnowledge.Area> areas)
+	{
+		SageKnowledge.Area best = null;
+		int bestDistance = Integer.MAX_VALUE;
+		for (SageKnowledge.Area area : areas)
+		{
+			int d = distanceTo(here, area.p);
+			if (best == null || d < bestDistance)
+			{
+				best = area;
+				bestDistance = d;
+			}
+		}
+		return best;
+	}
+
+	/** Where a monster lives, leaving out members areas on free worlds (unless there's nowhere else). */
+	private String areaNames(SageKnowledge.Entry e)
+	{
+		List<String> names = new ArrayList<>();
+		for (SageKnowledge.Area area : areasOf(e))
+		{
+			if ((onMembersWorld() || !area.m) && !names.contains(area.n))
+			{
+				names.add(area.n);
+			}
+		}
+		return names.isEmpty() ? e.field("spawns") : join(names, 6);
+	}
+
+	/** The entry to navigate to: for monsters, only the spots this player can actually use. */
+	private SageKnowledge.Entry reachable(SageKnowledge.Entry e)
+	{
+		if (wiki == null || e.sp == null || e.sp.isEmpty())
+		{
+			return e;
+		}
+		List<SageKnowledge.Area> areas = openAreas(wiki, e, false);
+		if (areas.isEmpty())
+		{
+			areas = openAreas(wiki, e, true); // only in the Wilderness, but they asked for it by name
+		}
+		List<int[]> points = new ArrayList<>();
+		for (SageKnowledge.Area area : areas)
+		{
+			if (area.p != null)
+			{
+				points.addAll(area.p);
+			}
+		}
+		if (points.isEmpty())
+		{
+			return e;
+		}
+		SageKnowledge.Entry copy = new SageKnowledge.Entry();
+		copy.t = e.t;
+		copy.k = e.k;
+		copy.f = e.f;
+		copy.p = points;
+		return copy;
 	}
 
 	// ================================================================ Drops, for this player's world
@@ -709,6 +796,12 @@ class SageChat
 	{
 		String m = e == null ? null : e.field("members");
 		return m != null && m.toLowerCase(Locale.ROOT).startsWith("yes");
+	}
+
+	/** Marked members-only in the drop table, or a members-only item. */
+	private boolean membersOnlyDrop(String[] drop)
+	{
+		return drop.length > 3 && "m".equals(drop[3]) || wiki != null && membersOnly(wiki.byTitle(drop[0]));
 	}
 
 	/** What an item drops from, or what a monster drops, leaving out what this world can't give. */
@@ -727,7 +820,7 @@ class SageChat
 			int skipped = 0;
 			for (String[] drop : wiki.dropsOf(t))
 			{
-				if (!members && drop.length > 3 && "m".equals(drop[3]))
+				if (!members && membersOnlyDrop(drop))
 				{
 					skipped++;
 					continue;
@@ -790,7 +883,7 @@ class SageChat
 		}
 		for (String[] drop : wiki.dropsOf(m.t))
 		{
-			if (drop[0].equalsIgnoreCase(item) && drop.length > 3 && "m".equals(drop[3]))
+			if (drop[0].equalsIgnoreCase(item) && membersOnlyDrop(drop))
 			{
 				return true;
 			}
@@ -979,7 +1072,7 @@ class SageChat
 					return pick("You'll find " + t + " at " + value + ".", t + " can be found at " + value + ".",
 						t + "? Look around " + value + ".") + navHint(e);
 				}
-				if ((value = e.field("spawns")) != null)
+				if ((value = areaNames(e)) != null)
 				{
 					return pick(t + " can be found around " + value + ".", "Look for " + t + " in " + value + ".",
 						"You'll find " + t + " at " + value + ".") + navHint(e);
@@ -1231,7 +1324,7 @@ class SageChat
 			if (index >= 0)
 			{
 				lastTopic = suggestedPlaces.get(index);
-				return Reply.guideTo(suggestedPlaces.get(index));
+				return Reply.guideTo(reachable(suggestedPlaces.get(index)));
 			}
 		}
 
@@ -1267,7 +1360,7 @@ class SageChat
 				SageKnowledge.Entry dropper = knowledge.byTitle(source.replaceAll("\\s*\\(.*\\)$", ""));
 				if (dropper != null && dropper.p != null && !dropper.p.isEmpty())
 				{
-					return Reply.guideTo(dropper);
+					return Reply.guideTo(reachable(dropper));
 				}
 			}
 		}
@@ -1276,7 +1369,7 @@ class SageChat
 			return Reply.say(pick("I know of " + target.t + ", but my scrolls don't say where to find it on the map.",
 				"My scrolls mention " + target.t + ", but not where it lies."));
 		}
-		return Reply.guideTo(target);
+		return Reply.guideTo(reachable(target));
 	}
 
 	// ================================================================ The player's account
@@ -1396,7 +1489,8 @@ class SageChat
 				}
 			}
 			Map<SageKnowledge.Entry, String> places = new LinkedHashMap<>();
-			String plan = SageGuides.moneyPlan(toolbox, combatMoney, fights, knowledge, places);
+			String plan = SageGuides.moneyPlan(toolbox, combatMoney, fights, knowledge, places,
+				text.matches(".*\\b(kill|fight|slay|monsters?|combat)\\b.*"));
 			return plan + offerToGuide(places);
 		}
 		Matcher training = TRAINING.matcher(text);
@@ -1548,6 +1642,7 @@ class SageChat
 		int gearLimit = gear == null || gear.comfortableLevel < 0 ? Integer.MAX_VALUE : gear.comfortableLevel;
 
 		List<SageKnowledge.Entry> fits = new ArrayList<>();
+		Map<SageKnowledge.Entry, SageKnowledge.Area> spot = new HashMap<>(); // where to fight each one
 		for (SageKnowledge.Entry e : knowledge.entries())
 		{
 			if (!"monster".equals(e.k) || e.field("spawns") == null)
@@ -1579,14 +1674,13 @@ class SageChat
 			{
 				continue;
 			}
-			if (!wildernessOk && inWilderness(e))
+			// Somewhere this player can fight it, e.g. not Body Golems in Camdozaal before Below Ice Mountain
+			SageKnowledge.Area area = nearestArea(here, openAreas(knowledge, e, wildernessOk));
+			if (area == null)
 			{
 				continue;
 			}
-			if (!canReach(knowledge, e))
-			{
-				continue; // behind a quest you haven't done, like Body Golems in Camdozaal (Below Ice Mountain)
-			}
+			spot.put(e, area);
 			fits.add(e);
 		}
 		if (fits.isEmpty())
@@ -1610,7 +1704,7 @@ class SageChat
 		Map<SageKnowledge.Entry, Double> score = new HashMap<>();
 		for (SageKnowledge.Entry e : fits)
 		{
-			int d = distanceTo(here, e);
+			int d = distanceTo(here, spot.get(e).p);
 			distance.put(e, d);
 			double value = -Math.min(d, 3000) / 100.0; // each 100 tiles away costs a point
 			if (money)
@@ -1642,7 +1736,7 @@ class SageChat
 		for (SageKnowledge.Entry e : fits.subList(0, Math.min(4, fits.size())))
 		{
 			StringBuilder line = new StringBuilder(e.t).append(" (level ").append(firstNumber(e.field("combat")));
-			line.append(", ").append(firstPart(e.field("spawns")));
+			line.append(", ").append(spot.get(e).n);
 			int d = distance.get(e);
 			if (d < 60)
 			{
@@ -1663,7 +1757,7 @@ class SageChat
 		Map<SageKnowledge.Entry, String> shown = new LinkedHashMap<>();
 		for (SageKnowledge.Entry e : fits.subList(0, Math.min(compact ? 3 : 4, fits.size())))
 		{
-			shown.put(e, e.t + " " + (e.field("spawns") == null ? "" : e.field("spawns")));
+			shown.put(e, e.t + " " + spot.get(e).n);
 		}
 		suggestedPlaces = new ArrayList<>(shown.keySet());
 		suggestedLabels = new ArrayList<>(shown.values());
@@ -1702,7 +1796,7 @@ class SageChat
 		boolean members = toolbox.membersWorld();
 		for (String[] drop : knowledge.dropsOf(monster.t))
 		{
-			if (!members && drop.length > 3 && "m".equals(drop[3]))
+			if (!members && membersOnlyDrop(drop))
 			{
 				continue; // members-only drops don't appear on free worlds
 			}
@@ -1725,14 +1819,14 @@ class SageChat
 	}
 
 	/** Rough walking distance in tiles to the nearest spawn; underground maps are shifted back to the surface. */
-	private static int distanceTo(int[] here, SageKnowledge.Entry e)
+	private static int distanceTo(int[] here, List<int[]> points)
 	{
-		if (here == null || e.p == null || e.p.isEmpty())
+		if (here == null || points == null || points.isEmpty())
 		{
 			return 100000;
 		}
 		int best = Integer.MAX_VALUE;
-		for (int[] p : e.p)
+		for (int[] p : points)
 		{
 			int dy = surfaceY(p[1]) - surfaceY(here[1]);
 			int d = Math.max(Math.abs(p[0] - here[0]), Math.abs(dy));
@@ -1747,18 +1841,17 @@ class SageChat
 	}
 
 	/** The Wilderness: by name, or by map position (surface and the dungeons beneath it). */
-	private static boolean inWilderness(SageKnowledge.Entry e)
+	private static boolean inWilderness(SageKnowledge.Area area)
 	{
-		String spawns = e.field("spawns");
-		if (spawns != null && spawns.toLowerCase(Locale.ROOT).contains("wilderness"))
+		if (area.n != null && area.n.toLowerCase(Locale.ROOT).matches(".*(wilderness|lava maze|bone yard|chaos temple|graveyard of shadows).*"))
 		{
 			return true;
 		}
-		if (e.p == null)
+		if (area.p == null)
 		{
 			return false;
 		}
-		for (int[] p : e.p)
+		for (int[] p : area.p)
 		{
 			boolean surface = p[0] >= 2944 && p[0] <= 3392 && p[1] >= 3525 && p[1] <= 3970;
 			boolean underground = p[0] >= 2944 && p[0] <= 3392 && p[1] >= 9920 && p[1] <= 10370;
@@ -2146,11 +2239,6 @@ class SageChat
 		return m.find() ? Integer.parseInt(m.group()) : null;
 	}
 
-	private static String firstPart(String list)
-	{
-		int comma = list.indexOf(',');
-		return comma < 0 ? list : list.substring(0, comma);
-	}
 
 	private static String join(List<String> list, int max)
 	{

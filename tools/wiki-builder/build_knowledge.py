@@ -266,7 +266,7 @@ def coords_in(text):
     return [(x, y) for _, x, y in found]
 
 
-def map_points(template):
+def map_points(template, any_map=False):
     """Coordinates from a {{Map}} or {{LocLine}} template, as (x, y, plane)."""
     plane = 0
     map_id = 0
@@ -278,8 +278,8 @@ def map_points(template):
                     plane = int(value)
                 else:
                     map_id = int(value)
-    if map_id not in (0, -1):
-        return []  # instances and special maps can't be walked to
+    if map_id not in (0, -1) and not any_map:
+        return []  # a separate wiki map, such as a dungeon; callers can ask for these too
 
     points = []
     for p in template.params:
@@ -318,32 +318,55 @@ def lead_text(code, max_chars=1500):
     return text or None
 
 
-ACCESS_WORDS = re.compile(r"\b(after|complet\w*|requir\w*|must|unlock\w*|access\w*|during|only be|cannot (be )?(enter|reach|fought))\b", re.I)
 ACCESS_HEADINGS = re.compile(r"access|getting there|entrance|requirement|getting in", re.I)
+ENTER = r"\b(?:access\w*|enter\w*|entry|entrance|reach\w*|unlock\w*|available|gain\w*)\b"
+QUEST_STEP = r"\b(?:complet\w+|finish\w+|start\w*|begun|during|after|requires?|required|until|progress\w*)\b"
+ONLY_PART = re.compile(r"\b(shortcut|teleport\w*|part of|parts of|area of the|section|optional\w*|assigned|task|easier|alternativ\w*|"
+                       r"after the events|inaccessible|free passage|fairy ring|discount)\b", re.I)
+QUEST_FOE = re.compile(r"\b(fought|encountered|defeated|faced|summoned|killed|version of|seen|appears?|enemy|boss)\b", re.I)
 
 
-def access_links(code):
-    """Pages linked where the page says what you need to get in or fight there, e.g. 'accessible after
-    [[Below Ice Mountain]]'. Kept only if they turn out to be quests (checked once all pages are read)."""
-    found = []
+def access_text(code):
+    """The opening text plus any 'Getting there' or 'Requirements' section, as plain sentences."""
     sections = code.get_sections(include_lead=True, flat=True)
     if not sections:
-        return found
-    lead = str(sections[0])
-    for sentence in re.split(r"(?<=[.!?])\s+", lead):
-        if ACCESS_WORDS.search(sentence):
-            found += links(sentence, 6)
+        return ""
+    out = [lead_text(code) or ""]
     for section in sections[1:]:
         headings = section.filter_headings(recursive=False)
         if headings and ACCESS_HEADINGS.search(clean(headings[0].title)):
-            for sentence in re.split(r"(?<=[.!?])\s+", str(section)):
-                if ACCESS_WORDS.search(sentence):
-                    found += links(sentence, 6)
-    unique = []
-    for f in found:
-        if f not in unique:
-            unique.append(f)
-    return unique[:8]
+            section.remove(headings[0])
+            out.append(clean(section)[:1500])
+    return " ".join(out)
+
+
+def quests_to_enter(text, quest_names):
+    """Quests the text says you need before you can get in, e.g. 'accessed ... after completion of the quest
+    Below Ice Mountain'. Passing mentions of a quest, shortcuts and part-areas don't count."""
+    found = []
+    for sentence in re.split(r"(?<=[.!?])\s+", text or ""):
+        if ONLY_PART.search(sentence):
+            continue
+        for quest in quest_names:
+            if quest not in sentence or quest in found:
+                continue
+            name = re.escape(quest)
+            before = ENTER + r".{0,120}?" + QUEST_STEP + r".{0,45}?" + name + r"(?!\w)"
+            after = r"\b(?:requires?|must|complet\w+|start\w*|finish\w+)\b.{0,45}?" + name + r"(?!\w).{0,80}?" + ENTER
+            if re.search(before, sentence, re.I) or re.search(after, sentence, re.I):
+                found.append(quest)
+    # "Monkey Madness" inside "Monkey Madness II": keep the longer name
+    return [q for q in found if not any(q != o and q in o for o in found)]
+
+
+def quest_only(title, text, quest_names):
+    """True for monsters that exist only as part of a quest (or as a Nightmare Zone copy)."""
+    if "(nightmare zone)" in title.lower():
+        return True
+    first = " ".join(re.split(r"(?<=[.!?])\s+", text or "")[:2])
+    return bool(QUEST_FOE.search(first)) and any(
+        re.search(r"\b(?:during|in|of|for)\b(?: the)?(?: quest| miniquest)?[ ,]*" + re.escape(q) + r"(?!\w)", first) for q in quest_names
+        if q in first) and not re.search(r"\b(commonly|can be found|various|throughout|also)\b", first, re.I)
 
 
 def parse_page(title, text):
@@ -353,7 +376,9 @@ def parse_page(title, text):
     drops = []
     start_points = []   # quest start, preferred
     points = []
+    dungeon_points = [] # points on a dungeon's own map; used after the surface ones
     spawn_areas = []    # names of the areas a monster or NPC appears in
+    areas = []          # the same areas with a members flag and a few coordinates each
     for template in code.filter_templates():
         name = str(template.name).strip().lower().replace("_", " ")
         if name in INFOBOX_FIELDS:
@@ -363,11 +388,21 @@ def parse_page(title, text):
                     if value:
                         fields[field] = value
         elif name in ("map", "locline"):
-            points += map_points(template)
+            here = map_points(template)
+            points += here
+            under = [] if here else map_points(template, any_map=True)
+            dungeon_points += under
             if name == "locline" and template.has("location"):
                 area = clean(template.get("location").value)
                 if area and area not in spawn_areas and len(spawn_areas) < 6:
                     spawn_areas.append(area)
+                if area and len(areas) < 60:
+                    row = {"n": area}
+                    if (param(template, "members") or "").lower().startswith("y"):
+                        row["m"] = True
+                    if here or under:
+                        row["p"] = [list(p) for p in (here or under)[:3]]
+                    areas.append(row)
         elif name == "quest details":
             if template.has("startmap"):
                 start_points += [(x, y, 0) for x, y in coords_in(str(template.get("startmap").value))]
@@ -385,10 +420,10 @@ def parse_page(title, text):
         fields["spawns"] = ", ".join(spawn_areas)
 
     unique = []
-    for point in start_points + points:
+    for point in start_points + points + dungeon_points:
         if point not in unique:
             unique.append(point)
-    return fields, summary(code), drops, [list(p) for p in unique[:MAX_POINTS]], lead_text(code)
+    return fields, summary(code), drops, [list(p) for p in unique[:MAX_POINTS]], lead_text(code), areas
 
 
 
@@ -421,7 +456,7 @@ def skill_levels(wikitext):
         if str(t.name).strip().lower() in ("scp", "skill clickpic", "skillreq") and len(t.params) >= 2:
             skill = str(t.params[0].value).strip().title()
             level = re.match(r"\d+", str(t.params[1].value).strip())
-            if skill in SKILLS and level:
+            if (skill in SKILLS or skill == "Combat") and level:
                 levels.setdefault(skill, int(level.group()))  # the first one is the requirement; later ones are tips
     return levels
 
@@ -438,55 +473,113 @@ def links(wikitext, limit=12):
     return out
 
 
-def number(text):
-    m = re.search(r"\d[\d,]*(?:\.\d+)?", text or "")
-    return float(m.group().replace(",", "")) if m else None
+def calc(expression):
+    """Plain arithmetic like '60*2/3' -> number, or None. Only numbers and + - * / ( ) are accepted."""
+    import ast
+    import operator
+    ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+
+    def run(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return float(node.value)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            return -run(node.operand)
+        if isinstance(node, ast.BinOp) and type(node.op) in ops:
+            return ops[type(node.op)](run(node.left), run(node.right))
+        raise ValueError(expression)
+
+    if len(expression) > 300:
+        return None
+    try:
+        return run(ast.parse(expression.strip(), mode="eval").body)
+    except (ValueError, SyntaxError, ZeroDivisionError, RecursionError):
+        return None
 
 
-def parse_money_guide(title, text):
-    """One money making method from a 'Money making guide/...' page: what it needs and what it makes per hour."""
+def amount_of(wikitext, variables):
+    """A number from a guide field: '1,337', '{{#expr:110*2}}' or '{{#var:kph}}*3'. None if it can't be worked out."""
+    text = re.sub(r"<!--.*?-->|<ref.*?</ref>|<ref[^>]*/>", "", wikitext or "", flags=re.S)
+    for _ in range(12):
+        new = re.sub(r"\{\{\s*#var(?:defineecho)?:\s*([^{}|]+?)\s*(?:\|([^{}]*))?\}\}",
+                     lambda m: str(variables.get(m.group(1).strip(), m.group(2) or "?")), text, flags=re.I)
+        new = re.sub(r"\{\{\s*#expr:([^{}]*)\}\}", lambda m: "(" + m.group(1).strip() + ")", new, flags=re.I)
+        if new == text:
+            break
+        text = new
+    text = re.sub(r"(?<=\d),(?=\d{3})", "", text).strip()
+    text = re.sub(r"\s*round\s*-?\d+", "", text)
+    return calc(text) if text else None
+
+
+def guide_variables(code):
+    found = {}
+    for m in re.finditer(r"\{\{\s*#vardefine(?:echo)?:\s*([^{}|]+?)\s*\|((?:[^{}]|\{\{[^{}]*\}\})*)\}\}", str(code), flags=re.I):
+        value = amount_of(m.group(2), found)
+        if value is not None:
+            found[m.group(1).strip()] = value
+    return found
+
+
+def yes(text):
+    return (text or "").strip().lower() in ("yes", "y", "true", "1")
+
+
+def parse_money_guides(title, text):
+    """The money making methods on a 'Money making guide/...' page: what each needs, uses and makes per hour."""
     code = mwparserfromhell.parse(text)
+    variables = guide_variables(code)
+    methods = []
     for t in code.filter_templates():
-        if not str(t.name).strip().lower().startswith("money making guide"):
+        if str(t.name).strip().lower().replace("_", " ") != "mmgtable" or yes(tparam(t, "exclude")):
             continue
-        method = {"t": tparam(t, "activity") and clean(tparam(t, "activity")) or title.split("/", 1)[-1], "page": title}
-        members = (tparam(t, "members") or "").lower()
-        method["m"] = members.startswith("y") or "mmg/f2p" not in text.lower()
-        if members.startswith("n"):
-            method["m"] = False
+        activity = clean(tparam(t, "activity") or "") or title.split("/", 1)[-1]
+        # Anything not marked free-to-play counts as members-only
+        method = {"t": activity, "page": title, "m": (tparam(t, "members") or "").strip().lower() not in ("no", "n", "false")}
         for key, field in (("category", "c"), ("intensity", "i")):
-            value = tparam(t, key)
+            value = clean(tparam(t, key) or "")
             if value:
-                method[field] = clean(value)
-        skills = tparam(t, "skill", "skills")
+                method[field] = value
+        skills = skill_levels(tparam(t, "skill", "skills") or "")
         if skills:
-            method["skills"] = skill_levels(skills)
-        quests = tparam(t, "quest", "quests")
-        if quests and clean(quests).lower() not in ("none", "n/a", ""):
-            method["quests"] = links(quests)
+            method["skills"] = skills
+        quests = [q for q in links(tparam(t, "quest", "quests") or "") if q.lower() != "quests"]
+        if quests:
+            method["quests"] = quests
         for key, field in (("item", "items"), ("other", "other"), ("location", "where")):
-            value = tparam(t, key)
-            if value and clean(value).lower() not in ("none", "n/a"):
-                method[field] = clean(value)[:200]
-        details = tparam(t, "details") or ""
-        if details:
-            method["s"] = summary(mwparserfromhell.parse(details), 260)
-        method["links"] = links((tparam(t, "location") or "") + " " + details + " " + (tparam(t, "other") or ""))
+            value = clean(tparam(t, key) or "")
+            if value and value.lower() not in ("none", "n/a"):
+                method[field] = value[:200]
+        method["links"] = links(" ".join(tparam(t, k) or "" for k in ("location", "activity", "details", "other")))
+
+        kph = amount_of(tparam(t, "kph"), variables)
+        per_kill = yes(tparam(t, "isperkill"))
+        ok = not (per_kill and kph is None)
         for side, field in (("input", "in"), ("output", "out")):
             rows = []
-            for n in range(1, 30):
-                item = tparam(t, f"{side}{n}")
+            for n in range(1, 80):
+                item = clean(tparam(t, f"{side}{n}") or "")
                 if not item:
                     continue
-                amount = number(tparam(t, f"{side}{n}num", f"{side}{n}quantity", f"{side}{n}qty") or "1")
-                rows.append([clean(item), amount if amount is not None else 1])
+                raw = tparam(t, f"{side}{n}num")
+                amount = 1.0 if raw is None else amount_of(raw, variables)
+                own = tparam(t, f"{side}{n}isph")
+                hourly = not per_kill if side == "output" else True  # inputs are per hour unless marked otherwise
+                if own is not None:
+                    hourly = yes(own)
+                if amount is None or (not hourly and kph is None):
+                    if side == "input":
+                        ok = False  # an unknown cost would make the method look better than it is
+                    continue
+                row = [item, round(amount * (1 if hourly else kph), 3)]
+                value = amount_of(tparam(t, f"{side}{n}value"), variables)
+                if value is not None:
+                    row.append(value)
+                rows.append(row)
             if rows:
                 method[field] = rows
-        kph = tparam(t, "kph")
-        if kph and number(kph):
-            method["kph"] = number(kph)
-        return method if "out" in method else None
-    return None
+        if ok and "out" in method:
+            methods.append(method)
+    return methods
 
 
 def parse_training_guide(title, text):
@@ -504,12 +597,17 @@ def parse_training_guide(title, text):
         body = str(section)[len(str(headings[0])):]
         # Stop at the next sub-heading so each step has its own text
         body = re.split(r"\n=+[^=]", body, maxsplit=1)[0]
-        text_part = summary(mwparserfromhell.parse(body), 300)
-        steps.append({"from": int(m.group(1)), "to": int(m.group(2)), "h": heading, "s": text_part,
+        method_name = re.sub(r"(?i)^\s*(alternative for )?levels?\s*[\d/+ ]+(?:-|–|—|to)\s*[\d/+ ]+\s*[:–—-]?\s*", "", heading).strip()
+        if not method_name or re.search(r"questing|maximum hit|chart|quick|table|superheat", method_name, re.I):
+            continue  # just a level range, or not a training spot
+        text_part = summary(mwparserfromhell.parse(body), 300) or ""
+        if re.search(r"^(see|for the full guide)\b|\bfor \.", text_part, re.I):
+            text_part = ""  # only a pointer to another page, or prices that didn't survive the conversion
+        steps.append({"from": int(m.group(1)), "to": int(m.group(2)), "h": method_name[0].upper() + method_name[1:], "s": text_part,
                       "links": links(body, 6)})
     if not steps:
         return None
-    members = title.lower().startswith("pay-to-play")
+    members = not title.lower().startswith("free-to-play")
     subject = re.sub(r"^(free|pay)-to-play\s+|\s+training$", "", title, flags=re.I).strip().title()
     return {"t": title, "skill": subject, "m": members, "steps": sorted(steps, key=lambda s: s["from"])}
 
@@ -521,13 +619,11 @@ def build_guides(wiki, limit):
         titles = titles[:limit]
     money = []
     for title, text in wiki.page_texts(titles):
-        method = parse_money_guide(title, text)
-        if method:
-            money.append(method)
-    print(f"  {len(money)} money making methods")
+        money += parse_money_guides(title, text)
+    print(f"  {len(titles)} guide pages -> {len(money)} money making methods, {sum(not m['m'] for m in money)} free-to-play")
 
     print("Reading training guides...")
-    titles = [f"{kind} {subject} training" for subject in TRAINING_SUBJECTS for kind in ("Free-to-play", "Pay-to-play")]
+    titles = [f"{kind}{subject} training" for subject in TRAINING_SUBJECTS for kind in ("Free-to-play ", "Pay-to-play ", "")]
     training = []
     for title, text in wiki.page_texts(titles):
         guide = parse_training_guide(title, text)
@@ -560,7 +656,7 @@ def build(kinds, limit, refresh):
         for title, text in wiki.page_texts(titles):
             if title in entries:
                 continue  # already added under an earlier kind (e.g. a quest NPC)
-            fields, lead, drops, points, more = parse_page(title, text)
+            fields, lead, drops, points, more, areas = parse_page(title, text)
             entry = {"t": title, "k": kind}
             if lead:
                 entry["s"] = lead
@@ -570,12 +666,12 @@ def build(kinds, limit, refresh):
                 entry["_drops"] = drops
             if points:
                 entry["p"] = points
+            if areas and kind == "monster":
+                entry["sp"] = areas
             if more and lead and len(more) > len(lead) + 40:
                 entry["x"] = more
-            if kind in ("monster", "place", "npc"):
-                needs = access_links(mwparserfromhell.parse(text))
-                if needs:
-                    entry["_access"] = needs
+            if kind in ("monster", "place"):
+                entry["_access"] = access_text(mwparserfromhell.parse(text))
             entries[title] = entry
 
     # Mark bosses, so the Sage doesn't suggest them as everyday training
@@ -586,18 +682,17 @@ def build(kinds, limit, refresh):
             if title in entries:
                 entries[title].setdefault("f", {})["boss"] = "yes"
 
-    # Quests needed to reach a place or fight a monster: keep only links that are quests
-    by_lower_titles = {t.lower(): e for t, e in entries.items()}
+    # Quests needed to reach a place or fight a monster
+    quest_names = sorted((t for t, e in entries.items() if e["k"] == "quest" and t not in ("Quests", "Miniquests")), key=len, reverse=True)
     for entry in entries.values():
-        needs = entry.pop("_access", None)
+        text = entry.pop("_access", None)
+        if text is None:
+            continue
+        needs = [q for q in quests_to_enter(text, quest_names) if q != entry["t"]]
         if needs:
-            quests = []
-            for link in needs:
-                target = by_lower_titles.get(link.lower())
-                if target is not None and target["k"] == "quest" and target["t"] != entry["t"] and target["t"] not in quests:
-                    quests.append(target["t"])
-            if quests:
-                entry["q"] = quests
+            entry["q"] = needs
+        if entry["k"] == "monster" and quest_only(entry["t"], text, quest_names):
+            entry["qo"] = True
 
     # Turn monster drop tables into "dropped by" lists on items
     by_lower = {t.lower(): e for t, e in entries.items()}

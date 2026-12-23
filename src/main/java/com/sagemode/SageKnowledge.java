@@ -30,6 +30,8 @@ class SageKnowledge
 		List<int[]> p;           // map coordinates: [x, y, plane]
 		String x;                // more of the page's text, for full-text search
 		List<String> q;          // quests needed to get in or fight here (places, monsters)
+		List<Area> sp;           // monsters: every area it lives in
+		boolean qo;              // monsters: only appears during a quest
 		List<List<String>> dt;   // monsters: drop table rows [item, rarity, quantity, "m" if members-only]
 
 		String field(String name)
@@ -49,6 +51,14 @@ class SageKnowledge
 			this.entry = entry;
 			this.text = text;
 		}
+	}
+
+	/** One area a monster lives in. */
+	static class Area
+	{
+		String n;        // name
+		boolean m;       // members-only area
+		List<int[]> p;   // a few map coordinates
 	}
 
 	static class Data
@@ -74,8 +84,8 @@ class SageKnowledge
 		String where;
 		String s;                    // short description
 		List<String> links;          // pages the guide links to (places, monsters)
-		List<List<Object>> in;       // [item, amount per hour]
-		List<List<Object>> out;      // [item, amount per hour]
+		List<List<Object>> in;       // [item, amount per hour, own value if not a Grand Exchange price]
+		List<List<Object>> out;      // [item, amount per hour, own value if not a Grand Exchange price]
 	}
 
 	/** A wiki training guide for one skill, split into level ranges. */

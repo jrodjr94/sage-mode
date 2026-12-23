@@ -145,20 +145,20 @@ final class SageGuides
 
 	/** "How do I make money?" for this player: what they can do now, plus what to train next. */
 	static String moneyPlan(SageChat.Toolbox toolbox, String combatSuggestion, java.util.Map<SageKnowledge.Entry, String> fightPlaces,
-		SageKnowledge knowledge, java.util.Map<SageKnowledge.Entry, String> places)
+		SageKnowledge knowledge, java.util.Map<SageKnowledge.Entry, String> places, boolean fightsOnly)
 	{
 		int combat = toolbox.combatLevel();
 		boolean members = toolbox.membersWorld();
 
 		List<String> methods = new ArrayList<>();
-		List<String> fromGuides = guideMethods(toolbox, knowledge, places);
+		List<String> fromGuides = guideMethods(toolbox, knowledge, places, fightsOnly);
 		if (!fromGuides.isEmpty())
 		{
 			methods.addAll(fromGuides);
 			combatSuggestion = null; // the wiki's guides already cover the best fights, with real profit figures
 		}
 		List<long[]> order = new ArrayList<>();
-		for (int i = 0; i < MONEY.length && fromGuides.isEmpty(); i++)
+		for (int i = 0; i < MONEY.length && fromGuides.isEmpty() && !(fightsOnly && combatSuggestion != null); i++)
 		{
 			MoneyMethod m = MONEY[i];
 			if (m.members && !members)
@@ -217,7 +217,8 @@ final class SageGuides
 	 * The best methods from the wiki's money making guides that this player can do right now: members only
 	 * on members worlds, skill and quest requirements met, ranked by profit an hour at current prices.
 	 */
-	static List<String> guideMethods(SageChat.Toolbox toolbox, SageKnowledge knowledge, java.util.Map<SageKnowledge.Entry, String> places)
+	static List<String> guideMethods(SageChat.Toolbox toolbox, SageKnowledge knowledge, java.util.Map<SageKnowledge.Entry, String> places,
+		boolean fightsOnly)
 	{
 		List<String> out = new ArrayList<>();
 		if (knowledge == null || knowledge.moneyGuides().isEmpty())
@@ -228,14 +229,16 @@ final class SageGuides
 		List<Object[]> ranked = new ArrayList<>();
 		for (SageKnowledge.MoneyGuide g : knowledge.moneyGuides())
 		{
-			if (g.m && !members || !meetsRequirements(toolbox, g))
+			boolean fight = g.c != null && g.c.toLowerCase(Locale.ROOT).contains("combat");
+			if (g.m && !members || fightsOnly && !fight || !meetsRequirements(toolbox, g))
 			{
 				continue;
 			}
-			long profit = perHour(toolbox, g.out) - perHour(toolbox, g.in);
-			if (profit > 0)
+			double made = perHour(toolbox, g.out, false);
+			double spent = perHour(toolbox, g.in, true);
+			if (made > spent && spent >= 0)
 			{
-				ranked.add(new Object[]{g, profit});
+				ranked.add(new Object[]{g, Math.round(made - spent), Math.round(spent)});
 			}
 		}
 		ranked.sort((a, b) -> Long.compare((long) b[1], (long) a[1]));
@@ -255,7 +258,9 @@ final class SageGuides
 					}
 				}
 			}
-			out.add(g.t + " (about " + shortGp((long) r[1]) + " an hour" + (where != null ? ", " + where : "") + ")");
+			long supplies = (long) r[2];
+			out.add(g.t + " (about " + shortGp((long) r[1]) + " an hour" + (where != null ? ", " + where : "")
+				+ (supplies >= 20_000 ? ", but you'd need about " + shortGp(supplies) + " of supplies an hour" : "") + ")");
 		}
 		return out;
 	}
@@ -266,7 +271,7 @@ final class SageGuides
 		{
 			for (java.util.Map.Entry<String, Integer> need : g.skills.entrySet())
 			{
-				Integer have = toolbox.level(need.getKey());
+				Integer have = need.getKey().equals("Combat") ? Integer.valueOf(toolbox.combatLevel()) : toolbox.level(need.getKey());
 				if (have == null || need.getValue() == null || have < need.getValue())
 				{
 					return false;
@@ -286,28 +291,39 @@ final class SageGuides
 		return true;
 	}
 
-	/** Value of [item, amount] rows at current prices. */
-	private static long perHour(SageChat.Toolbox toolbox, List<List<Object>> rows)
+	/**
+	 * Value of [item, amount, own value] rows at current prices. Selling pays the Grand Exchange's 2% tax.
+	 * For supplies, returns -1 if any price is unknown, since a missing cost would flatter the method.
+	 */
+	private static double perHour(SageChat.Toolbox toolbox, List<List<Object>> rows, boolean supplies)
 	{
 		double total = 0;
-		if (rows != null)
+		if (rows == null)
 		{
-			for (List<Object> row : rows)
-			{
-				if (row.size() < 2 || row.get(0) == null)
-				{
-					continue;
-				}
-				String item = row.get(0).toString();
-				double amount = row.get(1) instanceof Number ? ((Number) row.get(1)).doubleValue() : 1;
-				long price = item.equalsIgnoreCase("coins") ? 1 : toolbox.priceOf(item);
-				if (price > 0)
-				{
-					total += amount * price;
-				}
-			}
+			return 0;
 		}
-		return Math.round(total);
+		for (List<Object> row : rows)
+		{
+			if (row.size() < 2 || row.get(0) == null || !(row.get(1) instanceof Number))
+			{
+				continue;
+			}
+			String item = row.get(0).toString();
+			double amount = ((Number) row.get(1)).doubleValue();
+			boolean ownValue = row.size() > 2 && row.get(2) instanceof Number;
+			boolean coins = item.equalsIgnoreCase("coins");
+			double price = ownValue ? ((Number) row.get(2)).doubleValue() : coins ? 1 : toolbox.priceOf(item);
+			if (price < 0 || price == 0 && !ownValue)
+			{
+				if (supplies)
+				{
+					return -1;
+				}
+				continue;
+			}
+			total += amount * price * (supplies || ownValue || coins ? 1 : 0.98);
+		}
+		return total;
 	}
 
 	/** 60283 -> "60k", 1_250_000 -> "1.3m" */
@@ -354,6 +370,24 @@ final class SageGuides
 		return "Your melee stats are strong. Slayer tasks are a great next step for both xp and money.";
 	}
 
+	/** False if the section says it needs a quest the player hasn't finished. */
+	private static boolean open(SageChat.Toolbox toolbox, SageKnowledge knowledge, SageKnowledge.GuideStep step)
+	{
+		if (step.links == null || step.s == null || !step.s.matches("(?i).*(complet|requires?|finish).*"))
+		{
+			return true;
+		}
+		for (String link : step.links)
+		{
+			SageKnowledge.Entry e = knowledge.byTitle(link);
+			if (e != null && "quest".equals(e.k) && Boolean.FALSE.equals(toolbox.questDone(e.t)))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/** Training advice from the wiki's guide for the skill: the section for the player's level and the next one. */
 	private static String wikiTraining(SageChat.Toolbox toolbox, String skill, SageKnowledge knowledge,
 		java.util.Map<SageKnowledge.Entry, String> places)
@@ -376,17 +410,21 @@ final class SageGuides
 			? Math.min(levelOf(toolbox, "Attack"), Math.min(levelOf(toolbox, "Strength"), levelOf(toolbox, "Defence")))
 			: levelOf(toolbox, skill);
 		SageKnowledge.GuideStep now = null;
-		SageKnowledge.GuideStep next = null;
 		for (SageKnowledge.GuideStep step : guide.steps)
 		{
-			if (now == null && step.from <= level && level < Math.max(step.to, step.from + 1))
+			// Sections overlap; the one that starts latest, then the narrowest, is the most specific
+			if (step.from <= level && level < step.to && open(toolbox, knowledge, step)
+				&& (now == null || step.from > now.from || step.from == now.from && step.to < now.to))
 			{
 				now = step;
 			}
-			else if (now != null && step.from > now.from)
+		}
+		SageKnowledge.GuideStep next = null;
+		for (SageKnowledge.GuideStep step : guide.steps)
+		{
+			if (now != null && step.from > level && open(toolbox, knowledge, step) && (next == null || step.from < next.from))
 			{
 				next = step;
-				break;
 			}
 		}
 		if (now == null)
@@ -413,12 +451,12 @@ final class SageGuides
 			"The wiki's " + guide.t + " guide says, for level " + level + " " + name + ": ",
 			"From the wiki's " + guide.t + " guide (you're " + level + " " + name + "): ",
 			"Going by the wiki's " + guide.t + " guide, at " + level + " " + name + ": "));
-		out.append(now.h).append(". ").append(now.s == null ? "" : now.s);
+		out.append(now.h).append(now.to < 99 ? " until " + now.to : "").append(". ").append(now.s == null ? "" : now.s);
 		if (next != null)
 		{
-			out.append(pick(" After that, ", " Next up, ", " Then, ")).append(next.h).append('.');
+			out.append(pick(" From ", " Then from ", " Next up, from ")).append(next.from).append(": ").append(next.h).append('.');
 		}
-		return out.toString().replace("..", ".").trim();
+		return out.toString().replace("..", ".").replaceAll("\\s{2,}", " ").trim();
 	}
 
 	/** "How do I train fishing?" -> the spot for the player's level, and the next one. Null if unknown skill. */
