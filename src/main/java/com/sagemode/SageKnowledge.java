@@ -29,6 +29,7 @@ class SageKnowledge
 		List<String> d;          // "dropped by" sources, for items
 		List<int[]> p;           // map coordinates: [x, y, plane]
 		String x;                // more of the page's text, for full-text search
+		List<List<String>> dt;   // monsters: drop table rows [item, rarity, quantity, "m" if members-only]
 
 		String field(String name)
 		{
@@ -172,9 +173,41 @@ class SageKnowledge
 	}
 
 	/** The monster's drops as [item title, rarity] pairs, e.g. ["Dragon bones", "Always"]. */
+	/** A monster's drops as [item, rarity] (plus quantity and "m" for members-only when the file has them). */
 	List<String[]> dropsOf(String monster)
 	{
+		Entry e = byTitle.get(monster.toLowerCase(Locale.ROOT));
+		if (e != null && e.dt != null && !e.dt.isEmpty())
+		{
+			List<String[]> rows = new ArrayList<>();
+			for (List<String> row : e.dt)
+			{
+				if (row.size() >= 2)
+				{
+					rows.add(row.toArray(new String[0]));
+				}
+			}
+			return rows;
+		}
 		return dropsByMonster.getOrDefault(monster.toLowerCase(Locale.ROOT), Collections.emptyList());
+	}
+
+	/** Average amount from the wiki's quantity text: "15" -> 15, "5-14" -> 9.5, "1,3" -> 2. 1 if unknown. */
+	static double quantity(String text)
+	{
+		if (text == null)
+		{
+			return 1;
+		}
+		java.util.regex.Matcher m = Pattern.compile("\\d+").matcher(text.replaceAll("(\\d),(\\d{3})", "$1$2").replace("\u2013", "-"));
+		double sum = 0;
+		int count = 0;
+		while (m.find() && count < 2)
+		{
+			sum += Double.parseDouble(m.group());
+			count++;
+		}
+		return count == 0 ? 1 : sum / count;
 	}
 
 	/** Chance of a drop from its rarity text: "Always" = 1, "1/128", "3/128", or the wiki's rarity words. */

@@ -350,7 +350,9 @@ def parse_page(title, text):
         elif name == "dropsline":
             item = param(template, "name")
             if item:
-                drops.append({"item": item, "rarity": param(template, "rarity") or "", "quantity": param(template, "quantity") or ""})
+                notes = str(template.get("namenotes").value) if template.has("namenotes") else ""
+                drops.append({"item": item, "rarity": param(template, "rarity") or "", "quantity": param(template, "quantity") or "",
+                              "members": "{{m}}" in notes.lower() or "(m)" in notes.lower()})
     if spawn_areas and "location" not in fields:
         fields["spawns"] = ", ".join(spawn_areas)
 
@@ -409,7 +411,16 @@ def build(kinds, limit, refresh):
     # Turn monster drop tables into "dropped by" lists on items
     by_lower = {t.lower(): e for t, e in entries.items()}
     for monster in [e for e in entries.values() if "_drops" in e]:
-        for drop in monster.pop("_drops"):
+        drops = monster.pop("_drops")
+        # The monster's own drop table, for working out what a kill is worth: [item, rarity, quantity, members-only]
+        table = []
+        for drop in drops:
+            row = [drop["item"], drop["rarity"], drop["quantity"], "m" if drop.get("members") else ""]
+            if row not in table and len(table) < 80:
+                table.append(row)
+        if table:
+            monster["dt"] = table
+        for drop in drops:
             item = by_lower.get(drop["item"].lower())
             if item is None:
                 continue

@@ -944,7 +944,8 @@ class SageChat
 					List<String> drops = new ArrayList<>();
 					for (String[] drop : wiki.dropsOf(t))
 					{
-						drops.add(drop[0] + (drop[1] == null || drop[1].isEmpty() ? "" : " (" + drop[1] + ")"));
+						String amount = drop.length > 2 && drop[2] != null && !drop[2].isEmpty() && !drop[2].equals("1") ? " x" + drop[2] : "";
+						drops.add(drop[0] + amount + (drop[1] == null || drop[1].isEmpty() ? "" : " (" + drop[1] + ")"));
 					}
 					return pick(t + " drops " + join(drops, 8) + ".", "Slay " + t + " and you might get " + join(drops, 8) + ".",
 						"From " + t + ", expect " + join(drops, 8) + ".");
@@ -1474,7 +1475,9 @@ class SageChat
 			{
 				long loot = expectedLoot(knowledge, e);
 				lootValue.put(e, loot);
-				value += loot / 50.0;
+				// Money per hour, roughly: loot per kill divided by how long a kill takes (its hitpoints)
+				Integer hp = firstNumber(e.field("hitpoints"));
+				value += loot * 3.0 / Math.max(10, hp == null ? 40 : hp);
 			}
 			else if (xp)
 			{
@@ -1486,6 +1489,10 @@ class SageChat
 				value += random.nextDouble() * 6; // a little variety for a plain "what should I kill?"
 			}
 			score.put(e, value);
+		}
+		if (money && lootValue.values().stream().anyMatch(v -> v > 0))
+		{
+			fits.removeIf(e -> lootValue.getOrDefault(e, 0L) <= 0); // nothing worth selling, as far as the scrolls know
 		}
 		fits.sort((a, b) -> Double.compare(score.get(b), score.get(a)));
 
@@ -1550,18 +1557,27 @@ class SageChat
 	private long expectedLoot(SageKnowledge knowledge, SageKnowledge.Entry monster)
 	{
 		double total = 0;
+		boolean members = toolbox.membersWorld();
 		for (String[] drop : knowledge.dropsOf(monster.t))
 		{
+			if (!members && drop.length > 3 && "m".equals(drop[3]))
+			{
+				continue; // members-only drops don't appear on free worlds
+			}
 			double chance = SageKnowledge.chance(drop[1]);
 			if (chance <= 0)
 			{
 				continue;
 			}
 			long price = toolbox.priceOf(drop[0]);
-			if (price > 0)
+			if (price <= 0)
 			{
-				total += chance * price;
+				continue;
 			}
+			double amount = drop.length > 2 ? SageKnowledge.quantity(drop[2]) : 1;
+			// Rare drops count for half: they make the average look better than a normal session feels
+			double weight = chance < 1.0 / 200 ? 0.5 : 1;
+			total += chance * amount * price * weight;
 		}
 		return Math.round(total);
 	}
