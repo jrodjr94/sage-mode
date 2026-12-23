@@ -1,4 +1,4 @@
-package com.example;
+package com.sagemode;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -24,11 +24,11 @@ public class SageButtonOverlay extends Overlay
     private static final Color STAR = new Color(255, 234, 0);
 
     private final Client client;
-    private final ExampleConfig config;
+    private final SageModeConfig config;
     private boolean hovered;
 
     @Inject
-    SageButtonOverlay(Client client, ExampleConfig config)
+    SageButtonOverlay(Client client, SageModeConfig config)
     {
         this.client = client;
         this.config = config;

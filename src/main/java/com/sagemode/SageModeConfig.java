@@ -1,4 +1,4 @@
-package com.example;
+package com.sagemode;
 
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -7,8 +7,8 @@ import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.Keybind;
 
-@ConfigGroup("sagealdric")
-public interface ExampleConfig extends Config
+@ConfigGroup("sagemode")
+public interface SageModeConfig extends Config
 {
 	@ConfigItem(
 			keyName = "showButton",

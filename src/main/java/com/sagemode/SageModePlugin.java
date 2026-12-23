@@ -1,4 +1,4 @@
-package com.example;
+package com.sagemode;
 
 import com.google.inject.Provides;
 import java.awt.Rectangle;
@@ -39,18 +39,18 @@ import net.runelite.client.util.HotkeyListener;
 
 @Slf4j
 @PluginDescriptor(
-		name = "Sage Aldric",
+		name = "Sage Mode",
 		description = "A client-side wizard who answers your questions about Gielinor",
 		tags = {"wizard", "guide", "wiki", "npc"}
 )
-public class ExamplePlugin extends Plugin
+public class SageModePlugin extends Plugin
 {
 	private static final String NAME = "<col=ffff00>Sage Aldric</col>";
 	private static final int SEARCH_RADIUS = 4; // how far (in steps) to look for a free tile
 
 	@Inject private Client client;
 	@Inject private ClientThread clientThread;
-	@Inject private ExampleConfig config;
+	@Inject private SageModeConfig config;
 	@Inject private ChatboxPanelManager chatboxPanelManager;
 	@Inject private OverlayManager overlayManager;
 	@Inject private MouseManager mouseManager;
@@ -75,7 +75,7 @@ public class ExamplePlugin extends Plugin
 			}
 			if (e.getButton() == MouseEvent.BUTTON1)
 			{
-				clientThread.invokeLater(ExamplePlugin.this::summonAndTalk);
+				clientThread.invokeLater(SageModePlugin.this::summonAndTalk);
 			}
 			e.consume(); // stop the click from also walking your character
 			return e;
@@ -102,7 +102,7 @@ public class ExamplePlugin extends Plugin
 		@Override
 		public void hotkeyPressed()
 		{
-			clientThread.invokeLater(ExamplePlugin.this::summonAndTalk);
+			clientThread.invokeLater(SageModePlugin.this::summonAndTalk);
 		}
 	};
 
@@ -403,9 +403,9 @@ public class ExamplePlugin extends Plugin
 	}
 
 	@Provides
-	ExampleConfig provideConfig(ConfigManager configManager)
+	SageModeConfig provideConfig(ConfigManager configManager)
 	{
-		return configManager.getConfig(ExampleConfig.class);
+		return configManager.getConfig(SageModeConfig.class);
 	}
 
 	// ---------- Tiny starter knowledge (replaced by wiki data later) ----------
