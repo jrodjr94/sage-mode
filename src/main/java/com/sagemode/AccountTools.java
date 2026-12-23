@@ -358,8 +358,8 @@ class AccountTools implements SageChat.Toolbox
 				break;
 			}
 		}
-		int ge = itemManager.getItemPrice(best.getId());
-		int alch = itemManager.getItemComposition(best.getId()).getHaPrice();
+		long ge = itemManager.getItemPrice(best.getId());
+		long alch = itemManager.getItemComposition(best.getId()).getHaPrice();
 		return best.getName() + " sells for about " + coins(ge) + " on the Grand Exchange. High alchemy gives "
 			+ coins(alch) + ".";
 	}
@@ -538,7 +538,7 @@ class AccountTools implements SageChat.Toolbox
 		return names.size() > max ? text + " and " + (names.size() - max) + " more" : text;
 	}
 
-	private static String coins(int amount)
+	private static String coins(long amount)
 	{
 		return String.format("%,d", amount) + " coins";
 	}
