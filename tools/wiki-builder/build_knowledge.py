@@ -318,6 +318,34 @@ def lead_text(code, max_chars=1500):
     return text or None
 
 
+ACCESS_WORDS = re.compile(r"\b(after|complet\w*|requir\w*|must|unlock\w*|access\w*|during|only be|cannot (be )?(enter|reach|fought))\b", re.I)
+ACCESS_HEADINGS = re.compile(r"access|getting there|entrance|requirement|getting in", re.I)
+
+
+def access_links(code):
+    """Pages linked where the page says what you need to get in or fight there, e.g. 'accessible after
+    [[Below Ice Mountain]]'. Kept only if they turn out to be quests (checked once all pages are read)."""
+    found = []
+    sections = code.get_sections(include_lead=True, flat=True)
+    if not sections:
+        return found
+    lead = str(sections[0])
+    for sentence in re.split(r"(?<=[.!?])\s+", lead):
+        if ACCESS_WORDS.search(sentence):
+            found += links(sentence, 6)
+    for section in sections[1:]:
+        headings = section.filter_headings(recursive=False)
+        if headings and ACCESS_HEADINGS.search(clean(headings[0].title)):
+            for sentence in re.split(r"(?<=[.!?])\s+", str(section)):
+                if ACCESS_WORDS.search(sentence):
+                    found += links(sentence, 6)
+    unique = []
+    for f in found:
+        if f not in unique:
+            unique.append(f)
+    return unique[:8]
+
+
 def parse_page(title, text):
     """Returns (fields, summary, drops) for one page."""
     code = mwparserfromhell.parse(text)
@@ -544,6 +572,10 @@ def build(kinds, limit, refresh):
                 entry["p"] = points
             if more and lead and len(more) > len(lead) + 40:
                 entry["x"] = more
+            if kind in ("monster", "place", "npc"):
+                needs = access_links(mwparserfromhell.parse(text))
+                if needs:
+                    entry["_access"] = needs
             entries[title] = entry
 
     # Mark bosses, so the Sage doesn't suggest them as everyday training
@@ -553,6 +585,19 @@ def build(kinds, limit, refresh):
         for title in bosses:
             if title in entries:
                 entries[title].setdefault("f", {})["boss"] = "yes"
+
+    # Quests needed to reach a place or fight a monster: keep only links that are quests
+    by_lower_titles = {t.lower(): e for t, e in entries.items()}
+    for entry in entries.values():
+        needs = entry.pop("_access", None)
+        if needs:
+            quests = []
+            for link in needs:
+                target = by_lower_titles.get(link.lower())
+                if target is not None and target["k"] == "quest" and target["t"] != entry["t"] and target["t"] not in quests:
+                    quests.append(target["t"])
+            if quests:
+                entry["q"] = quests
 
     # Turn monster drop tables into "dropped by" lists on items
     by_lower = {t.lower(): e for t, e in entries.items()}

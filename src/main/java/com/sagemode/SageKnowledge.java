@@ -29,6 +29,7 @@ class SageKnowledge
 		List<String> d;          // "dropped by" sources, for items
 		List<int[]> p;           // map coordinates: [x, y, plane]
 		String x;                // more of the page's text, for full-text search
+		List<String> q;          // quests needed to get in or fight here (places, monsters)
 		List<List<String>> dt;   // monsters: drop table rows [item, rarity, quantity, "m" if members-only]
 
 		String field(String name)

@@ -648,6 +648,56 @@ class SageChat
 		return m != null && m.looksOffTopic(text, OFF_TOPIC_SCORE);
 	}
 
+	// ================================================================ Getting in
+
+	/** True if every quest is done, as far as the client knows (unknown quest names don't block). */
+	private boolean questsDone(List<String> quests)
+	{
+		if (quests == null || toolbox == null)
+		{
+			return true;
+		}
+		for (String quest : quests)
+		{
+			if (Boolean.FALSE.equals(toolbox.questDone(quest)))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Whether the player can get to a monster: the quests its own page asks for, and at least one of the
+	 * areas it lives in that isn't locked behind an unfinished quest.
+	 */
+	private boolean canReach(SageKnowledge knowledge, SageKnowledge.Entry monster)
+	{
+		if (!questsDone(monster.q))
+		{
+			return false;
+		}
+		String spawns = monster.field("spawns");
+		if (spawns == null)
+		{
+			return true;
+		}
+		boolean anyOpen = false;
+		boolean anyKnown = false;
+		for (String area : spawns.split("\\s*,\\s*"))
+		{
+			SageKnowledge.Entry place = knowledge.byTitle(area);
+			if (place == null)
+			{
+				anyOpen = true; // not a page we know; don't hold it against the monster
+				continue;
+			}
+			anyKnown = true;
+			anyOpen |= questsDone(place.q);
+		}
+		return anyOpen || !anyKnown;
+	}
+
 	// ================================================================ Drops, for this player's world
 
 	private boolean onMembersWorld()
@@ -1532,6 +1582,10 @@ class SageChat
 			if (!wildernessOk && inWilderness(e))
 			{
 				continue;
+			}
+			if (!canReach(knowledge, e))
+			{
+				continue; // behind a quest you haven't done, like Body Golems in Camdozaal (Below Ice Mountain)
 			}
 			fits.add(e);
 		}
