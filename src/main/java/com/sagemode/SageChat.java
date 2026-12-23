@@ -1499,10 +1499,6 @@ class SageChat
 			{
 				line.append(", nearby");
 			}
-			else if (d < 100000)
-			{
-				line.append(", about ").append(Math.round(d / 50.0) * 50).append(" tiles away");
-			}
 			if (money && lootValue.getOrDefault(e, 0L) > 0)
 			{
 				line.append(", ~").append(String.format("%,d", lootValue.get(e))).append(" gp a kill");

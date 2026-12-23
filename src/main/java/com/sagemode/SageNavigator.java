@@ -188,8 +188,9 @@ class SageNavigator
 
 		client.setHintArrow(nearest);
 		usingShortestPath = false;
-		return pick(entry.t + " lies about ", entry.t + " is roughly ", "Head for " + entry.t + ", about ")
-			+ here.distanceTo2D(nearest) + " tiles " + direction(here, nearest)
+		String way = direction(here, nearest);
+		return pick(entry.t + " lies " + way, entry.t + " is " + way + " of here", "Head " + way.replace("to the ", "") + " for " + entry.t,
+			"Make your way " + way.replace("to the ", "") + " to reach " + entry.t)
 			+ floorHint(here, nearest) + pick(". I've placed an arrow on your minimap. ", ". Follow the arrow on your minimap. ",
 			". Look for my arrow on the minimap. ")
 			+ pick("(With the Shortest Path plugin installed, I can draw the whole route, teleports included.)",
