@@ -398,6 +398,14 @@ def build(kinds, limit, refresh):
                 entry["x"] = more
             entries[title] = entry
 
+    # Mark bosses, so the Sage doesn't suggest them as everyday training
+    if "monster" in kinds:
+        bosses = set(wiki.category_pages("Bosses"))
+        print(f"Category:Bosses -> {len(bosses)} pages")
+        for title in bosses:
+            if title in entries:
+                entries[title].setdefault("f", {})["boss"] = "yes"
+
     # Turn monster drop tables into "dropped by" lists on items
     by_lower = {t.lower(): e for t, e in entries.items()}
     for monster in [e for e in entries.values() if "_drops" in e]:

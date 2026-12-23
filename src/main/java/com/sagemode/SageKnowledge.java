@@ -100,6 +100,7 @@ class SageKnowledge
 	private final String source;
 	private final Map<String, Entry> byTitle = new HashMap<>();
 	private final Map<String, int[]> textIndex = new HashMap<>(); // word -> entries whose text contains it
+	private final Map<String, List<String[]>> dropsByMonster = new HashMap<>(); // monster -> [item, rarity]
 
 	SageKnowledge(Data data)
 	{
@@ -145,6 +146,72 @@ class SageKnowledge
 			nameTokenSets.add(sets);
 		}
 		buildTextIndex();
+		buildDropTables();
+	}
+
+	/** Turns the items' "dropped by" lists back into a drop table per monster. */
+	private void buildDropTables()
+	{
+		Pattern source = Pattern.compile("^(.*?)\\s*(?:\\((.*)\\))?$");
+		for (Entry e : entries)
+		{
+			if (e.d == null)
+			{
+				continue;
+			}
+			for (String d : e.d)
+			{
+				java.util.regex.Matcher m = source.matcher(d);
+				if (m.matches())
+				{
+					dropsByMonster.computeIfAbsent(m.group(1).toLowerCase(Locale.ROOT), k -> new ArrayList<>())
+						.add(new String[]{e.t, m.group(2) == null ? "" : m.group(2)});
+				}
+			}
+		}
+	}
+
+	/** The monster's drops as [item title, rarity] pairs, e.g. ["Dragon bones", "Always"]. */
+	List<String[]> dropsOf(String monster)
+	{
+		return dropsByMonster.getOrDefault(monster.toLowerCase(Locale.ROOT), Collections.emptyList());
+	}
+
+	/** Chance of a drop from its rarity text: "Always" = 1, "1/128", "3/128", or the wiki's rarity words. */
+	static double chance(String rarity)
+	{
+		if (rarity == null)
+		{
+			return 0;
+		}
+		String r = rarity.trim().toLowerCase(Locale.ROOT).replace(",", "");
+		java.util.regex.Matcher m = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*/\\s*(\\d+(?:\\.\\d+)?)").matcher(r);
+		if (m.find())
+		{
+			double b = Double.parseDouble(m.group(2));
+			return b == 0 ? 0 : Math.min(1, Double.parseDouble(m.group(1)) / b);
+		}
+		if (r.startsWith("always"))
+		{
+			return 1;
+		}
+		if (r.startsWith("very rare"))
+		{
+			return 1.0 / 1024;
+		}
+		if (r.startsWith("rare"))
+		{
+			return 1.0 / 256;
+		}
+		if (r.startsWith("uncommon"))
+		{
+			return 1.0 / 64;
+		}
+		if (r.startsWith("common"))
+		{
+			return 1.0 / 16;
+		}
+		return 0;
 	}
 
 	/** Indexes every word of each entry's summary and extra text, for full-text search. */

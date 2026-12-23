@@ -61,6 +61,7 @@ class AccountTools implements SageChat.Toolbox
 	void reset()
 	{
 		lastSeenBank = null;
+		priceCache.clear();
 	}
 
 	// ---------------------------------------------------------------- Raw account data
@@ -118,7 +119,7 @@ class AccountTools implements SageChat.Toolbox
 		return named;
 	}
 
-	WorldPoint location()
+	WorldPoint playerLocation()
 	{
 		Player player = client.getLocalPlayer();
 		return player == null ? null : player.getWorldLocation();
@@ -170,7 +171,7 @@ class AccountTools implements SageChat.Toolbox
 	@Override
 	public String whereAmI()
 	{
-		WorldPoint here = location();
+		WorldPoint here = playerLocation();
 		if (here == null)
 		{
 			return "I can't tell where you are just now.";
@@ -200,6 +201,124 @@ class AccountTools implements SageChat.Toolbox
 	}
 
 	@Override
+	public int[] location()
+	{
+		WorldPoint here = playerLocation();
+		return here == null ? null : new int[]{here.getX(), here.getY(), here.getPlane()};
+	}
+
+	private final Map<String, Long> priceCache = new HashMap<>();
+
+	@Override
+	public long priceOf(String itemName)
+	{
+		return priceCache.computeIfAbsent(itemName.toLowerCase(Locale.ROOT), name ->
+		{
+			var results = itemManager.search(itemName);
+			if (results == null)
+			{
+				return -1L;
+			}
+			for (var r : results)
+			{
+				if (r.getName().equalsIgnoreCase(name))
+				{
+					return itemManager.getItemPrice(r.getId());
+				}
+			}
+			return -1L;
+		});
+	}
+
+	// Metal tiers: name, level needed to wield or wear, and the monster level that tier handles comfortably
+	private static final Object[][] METALS = {
+		{"dragon", 60, 95}, {"rune", 40, 75}, {"adamant", 30, 55}, {"mithril", 20, 40}, {"black", 10, 32},
+		{"white", 10, 32}, {"steel", 5, 28}, {"iron", 1, 20}, {"bronze", 1, 15},
+	};
+	// Bows: name, Ranged level needed, comfortable monster level
+	private static final Object[][] BOWS = {
+		{"magic", 50, 80}, {"yew", 40, 65}, {"maple", 30, 50}, {"willow", 20, 38}, {"oak", 5, 25},
+	};
+	private static final Pattern MELEE_WEAPON = Pattern.compile(
+		"\\b(scimitar|longsword|sword|battleaxe|warhammer|mace|dagger|2h sword|spear|hasta|halberd|axe|claws|pickaxe)\\b");
+	private static final Pattern ARMOUR = Pattern.compile(
+		"\\b(platebody|chainbody|platelegs|plateskirt|full helm|med helm|kiteshield|sq shield)\\b");
+
+	/**
+	 * The best weapon and body armour the player owns (worn, inventory, or bank if seen) and has the
+	 * levels to use. Their tiers decide how strong a monster the Sage will suggest.
+	 */
+	@Override
+	public SageChat.Gear gear()
+	{
+		List<String> owned = new ArrayList<>();
+		for (String where : new String[]{"equipment", "inventory", "bank"})
+		{
+			Map<String, Integer> items = items(where);
+			if (items != null)
+			{
+				owned.addAll(items.keySet());
+			}
+		}
+
+		int attack = client.getRealSkillLevel(Skill.ATTACK);
+		int defence = client.getRealSkillLevel(Skill.DEFENCE);
+		int ranged = client.getRealSkillLevel(Skill.RANGED);
+
+		int weaponLevel = -1;
+		String weaponName = null;
+		int armourLevel = -1;
+		String armourName = null;
+		for (String item : owned)
+		{
+			String name = item.toLowerCase(Locale.ROOT);
+			if (MELEE_WEAPON.matcher(name).find())
+			{
+				for (Object[] metal : METALS)
+				{
+					if (name.startsWith((String) metal[0]) && attack >= (int) metal[1] && (int) metal[2] > weaponLevel)
+					{
+						weaponLevel = (int) metal[2];
+						weaponName = item;
+					}
+				}
+			}
+			if (name.contains("shortbow") || name.contains("longbow"))
+			{
+				for (Object[] bow : BOWS)
+				{
+					if (name.startsWith((String) bow[0]) && ranged >= (int) bow[1] && (int) bow[2] > weaponLevel)
+					{
+						weaponLevel = (int) bow[2];
+						weaponName = item;
+					}
+				}
+			}
+			if (ARMOUR.matcher(name).find())
+			{
+				for (Object[] metal : METALS)
+				{
+					if (name.startsWith((String) metal[0]) && defence >= (int) metal[1] && (int) metal[2] > armourLevel)
+					{
+						armourLevel = (int) metal[2];
+						armourName = (String) metal[0] + " armour";
+					}
+				}
+			}
+		}
+
+		if (weaponLevel < 0)
+		{
+			return new SageChat.Gear(-1, null); // e.g. a mage, or nothing found: don't limit by gear
+		}
+		// Weapon and armour together; without armour, aim a bit lower
+		int comfortable = armourLevel < 0 ? weaponLevel - 10 : (weaponLevel + armourLevel) / 2;
+		String description = "your " + weaponName.toLowerCase(Locale.ROOT)
+			+ (armourName != null ? " and " + armourName : " (and no metal armour)");
+		return new SageChat.Gear(Math.max(5, comfortable), description);
+	}
+
+	@Override
 	public boolean membersWorld()
 	{
 		return onMembersWorld();
@@ -213,7 +332,7 @@ class AccountTools implements SageChat.Toolbox
 	/** The closest town, dungeon or guild the Sage knows, within about 150 tiles. */
 	String nearestPlace()
 	{
-		WorldPoint here = location();
+		WorldPoint here = playerLocation();
 		SageKnowledge wiki = knowledge.get();
 		if (here == null || wiki == null)
 		{

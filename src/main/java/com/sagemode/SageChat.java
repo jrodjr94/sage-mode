@@ -61,6 +61,28 @@ class SageChat
 
 		/** e.g. "Prayer (level 12)". */
 		String lowestSkill();
+
+		/** The player's position as {x, y, plane}, or null. */
+		int[] location();
+
+		/** Grand Exchange price of one item, or -1 if unknown. */
+		long priceOf(String itemName);
+
+		/** The best gear the player owns and can use, and the monster level it's comfortable against. */
+		Gear gear();
+	}
+
+	/** What the player's best usable weapon and armour are, and how strong a monster they suit. */
+	static class Gear
+	{
+		final int comfortableLevel;  // highest monster combat level this gear handles well; -1 if unknown
+		final String description;    // e.g. "your rune scimitar and adamant armour"
+
+		Gear(int comfortableLevel, String description)
+		{
+			this.comfortableLevel = comfortableLevel;
+			this.description = description;
+		}
 	}
 
 	/** What the Sage says, and whether he should start or stop guiding the player somewhere. */
@@ -223,7 +245,9 @@ class SageChat
 	private static final Pattern KILL_SUGGESTION = p(
 		"\\bwhat (should|can|could) i (kill|fight|attack|train on|slay)\\b|\\bgood monsters?\\b|\\bwhat monsters? (should|can|could) i\\b"
 			+ "|\\bwhere should i train (combat|melee|attack|strength|defence|ranged|magic)\\b|\\bmonsters? for my level\\b"
-			+ "|\\bwhat to kill\\b|\\bbest monsters? (for me|to kill|to train on)\\b");
+			+ "|\\bwhat to kill\\b|\\bbest monsters? (for me|to kill|to train on|for money|for xp)\\b"
+			+ "|\\bwhat (should|can) i kill for\\b|\\bbest (money|xp) (monster|monsters|to kill)\\b"
+			+ "|\\b(what|which) (bosses|boss) (should|can|could) i\\b|\\bbosses for me\\b");
 	private static final Pattern TRAIN_SUGGESTION = p(
 		"\\b(what|which) (skill )?should i (train|level|work on)\\b|\\bwhat to train\\b|\\bwhat skill (to|should i)\\b");
 	private static final Pattern BORED = p(
@@ -935,7 +959,7 @@ class SageChat
 		}
 		if (KILL_SUGGESTION.matcher(text).find())
 		{
-			return suggestMonsters(knowledge);
+			return suggestMonsters(knowledge, text);
 		}
 		if (TRAIN_SUGGESTION.matcher(text).find())
 		{
@@ -1017,12 +1041,29 @@ class SageChat
 		return null;
 	}
 
-	/** Monsters around the player's combat level, free-to-play ones on free worlds. */
-	private String suggestMonsters(SageKnowledge knowledge)
+	private static final Pattern MONEY_GOAL = p("\\b(money|gp|gold|profit|profitable|loot|drops|cash|coins|rich|moneymaking|money making)\\b");
+	private static final Pattern XP_GOAL = p("\\b(xp|experience|level up|leveling|levelling|train|training|exp)\\b");
+	private static final Pattern WILDERNESS_OK = p("\\b(wilderness|pvp|risky|dangerous)\\b");
+	private static final Pattern BOSSES_OK = p("\\b(boss|bosses)\\b");
+
+	/**
+	 * Monsters that suit the player: around their combat level, within their Slayer level, free-to-play
+	 * on free worlds, not bosses or in the Wilderness unless asked, closer ones first. "For money" ranks
+	 * by drop value at Grand Exchange prices; "for xp" by hitpoints.
+	 */
+	private String suggestMonsters(SageKnowledge knowledge, String text)
 	{
 		int combat = toolbox.combatLevel();
 		Integer slayer = toolbox.level("Slayer");
 		boolean members = toolbox.membersWorld();
+		boolean money = MONEY_GOAL.matcher(text).find();
+		boolean xp = !money && XP_GOAL.matcher(text).find();
+		boolean wildernessOk = WILDERNESS_OK.matcher(text).find();
+		boolean bossesOk = BOSSES_OK.matcher(text).find();
+		int[] here = toolbox.location();
+		Gear gear = toolbox.gear();
+		int gearLimit = gear == null || gear.comfortableLevel < 0 ? Integer.MAX_VALUE : gear.comfortableLevel;
+
 		List<SageKnowledge.Entry> fits = new ArrayList<>();
 		for (SageKnowledge.Entry e : knowledge.entries())
 		{
@@ -1031,9 +1072,15 @@ class SageChat
 				continue;
 			}
 			Integer level = firstNumber(e.field("combat"));
-			if (level == null || level > combat + 5 || level < Math.max(2, combat - 25))
+			// Never above what your combat level and your best usable gear can handle
+			int highest = Math.min(bossesOk ? combat + 40 : combat + 5, bossesOk ? gearLimit + 30 : gearLimit);
+			if (level == null || level > highest || level < Math.max(2, combat - 25))
 			{
 				continue;
+			}
+			if (bossesOk && e.field("boss") == null)
+			{
+				continue; // asked for bosses: only bosses
 			}
 			Integer need = firstNumber(e.field("slaylvl"));
 			if (need != null && (slayer == null || slayer < need))
@@ -1045,23 +1092,167 @@ class SageChat
 			{
 				continue;
 			}
+			if (!bossesOk && e.field("boss") != null)
+			{
+				continue;
+			}
+			if (!wildernessOk && inWilderness(e))
+			{
+				continue;
+			}
 			fits.add(e);
 		}
 		if (fits.isEmpty())
 		{
+			if (bossesOk)
+			{
+				return "No boss suits you yet at combat level " + combat + ". Train up a little and ask me again!";
+			}
 			return "I can't think of a good match for combat level " + combat + " right now. Try a Slayer master for a task!";
 		}
-		Collections.shuffle(fits, random);
+
+		// Score: closer is better; then the goal decides
+		Map<SageKnowledge.Entry, Integer> distance = new HashMap<>();
+		Map<SageKnowledge.Entry, Long> lootValue = new HashMap<>();
+		Map<SageKnowledge.Entry, Double> score = new HashMap<>();
+		for (SageKnowledge.Entry e : fits)
+		{
+			int d = distanceTo(here, e);
+			distance.put(e, d);
+			double value = -Math.min(d, 3000) / 100.0; // each 100 tiles away costs a point
+			if (money)
+			{
+				long loot = expectedLoot(knowledge, e);
+				lootValue.put(e, loot);
+				value += loot / 50.0;
+			}
+			else if (xp)
+			{
+				Integer hp = firstNumber(e.field("hitpoints"));
+				value += hp == null ? 0 : hp / 5.0;
+			}
+			else
+			{
+				value += random.nextDouble() * 6; // a little variety for a plain "what should I kill?"
+			}
+			score.put(e, value);
+		}
+		fits.sort((a, b) -> Double.compare(score.get(b), score.get(a)));
+
 		List<String> names = new ArrayList<>();
 		for (SageKnowledge.Entry e : fits.subList(0, Math.min(4, fits.size())))
 		{
-			names.add(e.t + " (level " + firstNumber(e.field("combat")) + ", " + firstPart(e.field("spawns")) + ")");
+			StringBuilder line = new StringBuilder(e.t).append(" (level ").append(firstNumber(e.field("combat")));
+			line.append(", ").append(firstPart(e.field("spawns")));
+			int d = distance.get(e);
+			if (d < 60)
+			{
+				line.append(", nearby");
+			}
+			else if (d < 100000)
+			{
+				line.append(", about ").append(Math.round(d / 50.0) * 50).append(" tiles away");
+			}
+			if (money && lootValue.getOrDefault(e, 0L) > 0)
+			{
+				line.append(", ~").append(String.format("%,d", lootValue.get(e))).append(" gp a kill");
+			}
+			if (xp && e.field("hitpoints") != null)
+			{
+				line.append(", ").append(firstNumber(e.field("hitpoints"))).append(" hp");
+			}
+			names.add(line.append(")").toString());
 		}
 		lastTopic = fits.get(0);
 		lastFact = Fact.WHERE;
-		return pick("For combat level " + combat + ", try ", "Good fights for you: ", "At level " + combat + ", I'd suggest ")
-			+ join(names, 4) + (members ? "." : ". (Free-to-play only, since you're on a free world.)")
-			+ " Say \"take me to\" one of them and I'll show the way.";
+
+		String goal = money ? " for money" : xp ? " for xp" : "";
+		String notes = members ? "" : " Free-to-play only, since you're on a free world.";
+		if (gear != null && gear.description != null)
+		{
+			notes += " I've matched them to " + gear.description + ".";
+		}
+		if (!wildernessOk && !bossesOk)
+		{
+			notes += " I've left out the Wilderness and bosses.";
+		}
+		else if (!wildernessOk)
+		{
+			notes += " I've left out the Wilderness.";
+		}
+		else if (!bossesOk)
+		{
+			notes += " I've left out bosses.";
+		}
+		return pick("For combat level " + combat + goal + ", try ", "Good fights for you" + goal + ": ",
+			"At level " + combat + goal + ", I'd suggest ")
+			+ join(names, 4) + "." + notes + " Say \"take me to\" one of them and I'll show the way.";
+	}
+
+	/** Expected Grand Exchange value of one kill's drops (rarity x price), from the drop tables we store. */
+	private long expectedLoot(SageKnowledge knowledge, SageKnowledge.Entry monster)
+	{
+		double total = 0;
+		for (String[] drop : knowledge.dropsOf(monster.t))
+		{
+			double chance = SageKnowledge.chance(drop[1]);
+			if (chance <= 0)
+			{
+				continue;
+			}
+			long price = toolbox.priceOf(drop[0]);
+			if (price > 0)
+			{
+				total += chance * price;
+			}
+		}
+		return Math.round(total);
+	}
+
+	/** Rough walking distance in tiles to the nearest spawn; underground maps are shifted back to the surface. */
+	private static int distanceTo(int[] here, SageKnowledge.Entry e)
+	{
+		if (here == null || e.p == null || e.p.isEmpty())
+		{
+			return 100000;
+		}
+		int best = Integer.MAX_VALUE;
+		for (int[] p : e.p)
+		{
+			int dy = surfaceY(p[1]) - surfaceY(here[1]);
+			int d = Math.max(Math.abs(p[0] - here[0]), Math.abs(dy));
+			best = Math.min(best, d);
+		}
+		return best;
+	}
+
+	private static int surfaceY(int y)
+	{
+		return y > 9000 ? y - 6400 : y;
+	}
+
+	/** The Wilderness: by name, or by map position (surface and the dungeons beneath it). */
+	private static boolean inWilderness(SageKnowledge.Entry e)
+	{
+		String spawns = e.field("spawns");
+		if (spawns != null && spawns.toLowerCase(Locale.ROOT).contains("wilderness"))
+		{
+			return true;
+		}
+		if (e.p == null)
+		{
+			return false;
+		}
+		for (int[] p : e.p)
+		{
+			boolean surface = p[0] >= 2944 && p[0] <= 3392 && p[1] >= 3525 && p[1] <= 3970;
+			boolean underground = p[0] >= 2944 && p[0] <= 3392 && p[1] >= 9920 && p[1] <= 10370;
+			if (surface || underground)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	// ================================================================ Small talk
