@@ -491,6 +491,9 @@ public class SageModePlugin extends Plugin
 
 		int plane = client.getPlane();
 		int[][] flags = maps[plane].getFlags();
+		// Never spawn further away than the distance at which he leaves again
+		int leaveAt = config.despawnDistance();
+		int searchRadius = leaveAt > 0 ? Math.min(SEARCH_RADIUS, leaveAt) : SEARCH_RADIUS;
 		int size = flags.length;
 		int sx = start.getSceneX();
 		int sy = start.getSceneY();
@@ -536,7 +539,7 @@ public class SageModePlugin extends Plugin
 				{
 					continue;
 				}
-				if (steps + 1 > SEARCH_RADIUS)
+				if (steps + 1 > searchRadius)
 				{
 					continue;
 				}

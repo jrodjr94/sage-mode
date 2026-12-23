@@ -66,7 +66,7 @@ public interface SageModeConfig extends Config
 	)
 	default int despawnDistance()
 	{
-		return 10;
+		return 2;
 	}
 
 	enum Appearance
