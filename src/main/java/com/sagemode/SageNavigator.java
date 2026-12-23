@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
+import net.runelite.api.WorldType;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.events.PluginMessage;
@@ -25,6 +26,19 @@ class SageNavigator
 	private static final String SHORTEST_PATH = "shortestpath";
 	private static final String PING_ID = "sagemode-ping";
 	private static final int ARRIVED_DISTANCE = 3;
+
+	/**
+	 * Shortest Path settings switched off on free-to-play worlds, where members transport can't be used.
+	 * Home teleport, boats and ships stay on. Standard spell teleports are off too, because
+	 * Shortest Path can't tell members spells (Camelot, Ardougne...) from free ones.
+	 */
+	private static final String[] MEMBERS_ONLY_TRANSPORT = {
+		"useAgilityShortcuts", "useCanoes", "useCharterShips", "useFairyRings", "useGnomeGliders",
+		"useGrappleShortcuts", "useHotAirBalloons", "useMagicCarpets", "useMagicMushtrees", "useMinecarts",
+		"useQuetzals", "useSeasonalTransports", "useSpiritTrees", "useTeleportationLevers",
+		"useTeleportationMinigames", "useTeleportationPortals", "useTeleportationSpells", "useWildernessObelisks",
+		"usePoh", "usePohFairyRing", "usePohObelisk", "usePohSpiritTree", "useSailingMoves",
+	};
 
 	private final Client client;
 	private final EventBus eventBus;
@@ -95,12 +109,27 @@ class SageNavigator
 		checkForShortestPath();
 		if (shortestPathAvailable)
 		{
+			// Start fresh, so no setting overrides from an earlier route carry over
+			eventBus.post(new PluginMessage(SHORTEST_PATH, "clear"));
+
 			Map<String, Object> data = new HashMap<>();
 			data.put("target", points); // Shortest Path picks the quickest of these to reach
+			boolean freeWorld = !client.getWorldType().contains(WorldType.MEMBERS);
+			if (freeWorld)
+			{
+				Map<String, Object> overrides = new HashMap<>();
+				for (String key : MEMBERS_ONLY_TRANSPORT)
+				{
+					overrides.put(key, false);
+				}
+				overrides.put("useTeleportationItems", "None"); // teleport tabs and jewellery are members-only
+				data.put("config", overrides);
+			}
 			eventBus.post(new PluginMessage(SHORTEST_PATH, "path", data));
 			usingShortestPath = true;
 			String spots = points.size() > 1 ? " (the quickest of the " + points.size() + " spots I know)" : "";
-			return "I've marked the way to " + entry.t + spots + ". Follow the path; say \"stop\" to clear it.";
+			String f2p = freeWorld ? ", using only free-to-play routes" : "";
+			return "I've marked the way to " + entry.t + spots + f2p + ". Follow the path; say \"stop\" to clear it.";
 		}
 
 		if ((here.getY() > 9000) != (nearest.getY() > 9000))
