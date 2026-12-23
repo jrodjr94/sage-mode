@@ -435,14 +435,28 @@ final class SageGuides
 		{
 			if (step.links != null)
 			{
+				SageKnowledge.Entry spot = null;
 				for (String link : step.links)
 				{
 					SageKnowledge.Entry e = knowledge.byTitle(link);
-					if (e != null && e.p != null && !e.p.isEmpty() && ("place".equals(e.k) || "monster".equals(e.k)))
+					if (e == null || e.p == null || e.p.isEmpty())
 					{
-						places.putIfAbsent(e, step.h);
+						continue;
+					}
+					if ("place".equals(e.k))
+					{
+						spot = e;
 						break;
 					}
+					// A monster is only the destination if the section is about it, not just one that roams nearby
+					if (spot == null && "monster".equals(e.k) && step.h.toLowerCase(Locale.ROOT).contains(e.t.toLowerCase(Locale.ROOT)))
+					{
+						spot = e;
+					}
+				}
+				if (spot != null)
+				{
+					places.putIfAbsent(spot, step.h);
 				}
 			}
 		}

@@ -743,7 +743,9 @@ class SageChat
 	private String areaNames(SageKnowledge.Entry e)
 	{
 		List<String> names = new ArrayList<>();
-		for (SageKnowledge.Area area : areasOf(e))
+		List<SageKnowledge.Area> areas = new ArrayList<>(areasOf(e));
+		areas.sort((a, b) -> Boolean.compare(inWilderness(a), inWilderness(b))); // safer places first
+		for (SageKnowledge.Area area : areas)
 		{
 			if ((onMembersWorld() || !area.m) && !names.contains(area.n))
 			{

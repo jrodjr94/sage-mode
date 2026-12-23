@@ -563,7 +563,7 @@ def parse_money_guides(title, text):
                 raw = tparam(t, f"{side}{n}num")
                 amount = 1.0 if raw is None else amount_of(raw, variables)
                 own = tparam(t, f"{side}{n}isph")
-                hourly = not per_kill if side == "output" else True  # inputs are per hour unless marked otherwise
+                hourly = not per_kill
                 if own is not None:
                     hourly = yes(own)
                 if amount is None or (not hourly and kph is None):
@@ -598,6 +598,7 @@ def parse_training_guide(title, text):
         # Stop at the next sub-heading so each step has its own text
         body = re.split(r"\n=+[^=]", body, maxsplit=1)[0]
         method_name = re.sub(r"(?i)^\s*(alternative for )?levels?\s*[\d/+ ]+(?:-|–|—|to)\s*[\d/+ ]+\s*[:–—-]?\s*", "", heading).strip()
+        method_name = re.sub(r"(?i)\s*\(levels?[^)]*\)\s*$", "", method_name).strip()
         if not method_name or re.search(r"questing|maximum hit|chart|quick|table|superheat", method_name, re.I):
             continue  # just a level range, or not a training spot
         text_part = summary(mwparserfromhell.parse(body), 300) or ""

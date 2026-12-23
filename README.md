@@ -48,7 +48,9 @@ Sage Aldric answers from `src/main/resources/com/sagemode/knowledge.json.gz`, bu
 [Old School RuneScape Wiki](https://oldschool.runescape.wiki/) by `tools/wiki-builder`.
 Wiki content is licensed [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/).
 
-To build or refresh it (needs Python 3), from the repository root:
+GitHub rebuilds it automatically (`.github/workflows/build-knowledge.yml`): whenever the builder changes, and once a
+week to pick up game updates. A `git pull` is all you need. To build it yourself instead (needs Python 3), from the
+repository root:
 
 ```
 py -m pip install -r tools/wiki-builder/requirements.txt
