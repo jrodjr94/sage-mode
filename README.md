@@ -10,6 +10,17 @@ A RuneLite plugin featuring **Sage Aldric**, a client-side wizard who answers yo
 - Right-click his tile to Talk-to, Examine or Dismiss him
 - Say "take me to Lumbridge" and he shows you the way: with the [Shortest Path](https://github.com/Skretzo/shortest-path) plugin installed he hands it the destination for a full route (teleports included), otherwise he places an arrow on your minimap. Say "stop" to clear it.
 
+## Talking to the Sage
+
+He understands many ways of asking, plus slang, typos, follow-ups ("tell me more", "what about the cook?") and
+several questions in one message. Some examples:
+
+- About the world: "where is Hans?", "what drops dragon bones?", "how strong are abyssal demons?", "is the whip tradeable?", "how long is Cook's Assistant?"
+- About you: "can I do Dragon Slayer?", "what quests can I do?", "what should I kill?", "what's in my bank?", "how much xp to 70 cooking?"
+- Small talk: greetings, jokes, fun facts, the time and date
+
+When nothing else fits, he searches the text of every page he knows.
+
 ## Wiki knowledge
 
 Sage Aldric answers from `src/main/resources/com/sagemode/knowledge.json.gz`, built from the

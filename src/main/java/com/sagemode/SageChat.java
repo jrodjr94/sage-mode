@@ -1,102 +1,72 @@
 package com.sagemode;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Sage Aldric's conversation layer. It cleans up how players type (slang, shorthand, filler),
- * handles small talk, trolls and scam lines, remembers the last topic for follow-up questions,
- * and passes real questions to {@link SageKnowledge}.
+ * Sage Aldric's conversation layer.
+ * <p>
+ * It cleans up how players type (slang, shorthand, filler, stretched words), recognises many ways of
+ * asking each kind of question, remembers the conversation for follow-ups ("tell me more", "what about
+ * the cook?"), answers several questions in one message, and words replies with some variety. Real
+ * questions go to {@link SageKnowledge} (wiki data) and the {@link Toolbox} (the player's account).
  */
 class SageChat
 {
-	/** Shorthand and slang rewritten word by word before anything else. */
-	private static final Map<String, String> SLANG = new HashMap<>();
-	/** Filler and intensifiers that add tone but no meaning. */
-	private static final List<String> FILLER = new ArrayList<>();
+	// ================================================================ Types
 
-	static
+	/** Answers that need the player's account or live game data. Supplied by the plugin. */
+	interface Toolbox
 	{
-		String[][] pairs = {
-			// texting shorthand
-			{"u", "you"}, {"ur", "your"}, {"r", "are"}, {"pls", "please"}, {"plz", "please"}, {"wat", "what"},
-			{"wut", "what"}, {"wht", "what"}, {"wher", "where"}, {"whr", "where"}, {"hw", "how"}, {"hows", "how is"},
-			{"ty", "thanks"}, {"thx", "thanks"}, {"tyty", "thanks"}, {"tysm", "thanks"}, {"wdym", "what do you mean"},
-			{"idk", "i dont know"}, {"rn", "right now"}, {"cuz", "because"}, {"bc", "because"}, {"k", "ok"},
-			{"kk", "ok"}, {"wyd", "what are you doing"}, {"hbu", "how about you"}, {"wbu", "how about you"},
-			{"thnx", "thanks"}, {"gn", "good night"}, {"cya", "bye"}, {"ttyl", "bye"},
-			// OSRS shorthand
-			{"lumby", "lumbridge"}, {"fally", "falador"}, {"wildy", "wilderness"}, {"dbones", "dragon bones"},
-			{"rc", "runecraft"}, {"wc", "woodcutting"}, {"fm", "firemaking"}, {"str", "strength"},
-			{"def", "defence"}, {"att", "attack"}, {"hp", "hitpoints"}, {"slay", "slayer"}, {"mage", "magic"},
-			{"pvm", "monsters"}, {"grats", "gz"}, {"congrats", "gz"}, {"gratz", "gz"},
-		};
-		for (String[] p : pairs)
-		{
-			SLANG.put(p[0], p[1]);
-		}
-		Collections.addAll(FILLER,
-			"deadass", "tf", "lowkey", "highkey", "fr", "frfr", "ong", "bruh", "bro", "dude", "fam", "son",
-			"literally", "mad", "hella", "wicked", "yo", "like", "um", "uh", "pls", "please");
+		String questReadiness(SageKnowledge.Entry quest);
+
+		String doableQuests();
+
+		String price(String itemName);
+
+		String xpToLevel(String skill, int level);
+
+		String skillLevel(String skill);
+
+		/** Real level of a skill, or null if the name isn't a skill. */
+		Integer level(String skill);
+
+		int combatLevel();
+
+		int totalLevel();
+
+		int questPoints();
+
+		boolean membersWorld();
+
+		String playerName();
+
+		String whereAmI();
+
+		/** Item name -> quantity for "inventory", "equipment" or "bank"; null if unknown (bank not opened). */
+		Map<String, Integer> items(String where);
+
+		/** Grand Exchange value of a container, or -1 if unknown. */
+		long itemsValue(String where);
+
+		/** e.g. "Prayer (level 12)". */
+		String lowestSkill();
 	}
-
-	private static final Pattern SCAM = Pattern.compile(
-		"doubl(e|ing) (my |your |ur )?(money|gp|cash|coins)|free armou?r trim|trimming armou?r|buying gf|drop party"
-			+ "|(buy|sell|selling|buying) (gp|gold) for|rwt|real world trad|account shar|share (my|your) (password|account|bank pin)"
-			+ "|(give|tell) (me )?(your|my) (password|bank pin)|stake me|lend me");
-	private static final Pattern INSULT = Pattern.compile(
-		"\\b(stupid|dumb|idiot|trash|noob|useless|suck|sucks|shut up|stfu|ugly|bad bot|worst|garbage|lame|clown)\\b");
-	private static final Pattern GREETING = Pattern.compile(
-		"^(hi|hello|hey|heya|hiya|howdy|greetings|sup|whats up|whats good|good (morning|afternoon|evening|day))"
-			+ "( there)?( (sage|aldric|sage aldric|wizard|old man))?$");
-	private static final Pattern GREETING_PREFIX = Pattern.compile(
-		"^(hi|hello|hey|heya|hiya|howdy|greetings)( (sage|aldric|sage aldric|wizard))?[ ,]+");
-	private static final Pattern HOW_ARE_YOU = Pattern.compile(
-		"how are you|how is it going|how you doing|how ya doing|you good|what are you doing|how about you|hows life");
-	private static final Pattern WHO_ARE_YOU = Pattern.compile("who are you|what is your name|whats your name|what are you|your name");
-	private static final Pattern HELP = Pattern.compile(
-		"^(help|commands|what can you do|what do you know|how do (i|you) (use|work)|what can i ask)");
-	private static final Pattern THANKS = Pattern.compile("^(thanks|thank you|cheers|appreciate it|much appreciated)");
-	private static final Pattern BYE = Pattern.compile("^(bye|goodbye|good night|see you|see ya|later|farewell|peace)( sage| aldric)?$");
-	private static final Pattern COMPLIMENT = Pattern.compile(
-		"(you are|youre) (cool|great|awesome|the best|smart|wise|amazing|goated)|good (bot|wizard|sage)|love you|nice one");
-	private static final Pattern LAUGH = Pattern.compile("^(lol|lmao|lmfao|rofl|xd|ha(ha)+|he(he)+|kek)$");
-	private static final Pattern JOKE = Pattern.compile("joke|make me laugh|something funny");
-	private static final Pattern YES = Pattern.compile("^(yes|yeah|yep|yea|ya|sure|correct|that one|ok)$");
-	private static final Pattern NO = Pattern.compile("^(no|nope|nah|neither|wrong)$");
-	private static final Pattern GZ = Pattern.compile("^gz\\b");
-	private static final Pattern SIT = Pattern.compile("^sit$");
-	private static final Pattern FOLLOW_UP = Pattern.compile("\\b(it|its|there|that|this|he|she|they|him|her|them|one)\\b");
-
-	private static final String[] JOKES = {
-		"Why did the goblin refuse the quest? It had no stomach for the Cook's cake.",
-		"I asked a cow for directions in Lumbridge. It said 'moo-ve along'.",
-		"A skeleton walks into the Wizards' Tower. Nobody notices; he has no body to notice.",
-		"How does a dwarf keep his beard tidy? With a mithril comb and a great deal of patience.",
-		"I once tried to teleport to Varrock and arrived in Lumbridge. Old habits.",
-	};
-	private static final String[] INSULT_REPLIES = {
-		"I have been called worse by goblins, and they at least smelled honest.",
-		"Three hundred years of study, and still the young ones think shouting is wisdom.",
-		"Your words bounce off my robes like arrows off a rune platebody.",
-		"Mind your tongue, or I'll teleport you to the middle of the Wilderness.",
-	};
-	private static final String[] UNKNOWN = {
-		"Hmm, that is not written in any scroll I carry.",
-		"My scrolls are silent on that, traveller.",
-		"I've no record of that. Perhaps ask it another way?",
-	};
 
 	/** What the Sage says, and whether he should start or stop guiding the player somewhere. */
 	static class Reply
 	{
-		final String text;                 // null when navigate is set; the plugin words that reply
+		final String text;                  // null when navigate is set; the plugin words that reply
 		final SageKnowledge.Entry navigate; // show the way here
 		final boolean stopNavigation;
 
@@ -123,76 +93,701 @@ class SageChat
 		}
 	}
 
-	private static final Pattern NAVIGATE = Pattern.compile(
-		"\\b(take me to|take me|show me the way to|show me the way|show the way|guide me to|guide me|lead me to|lead me"
-			+ "|navigate to|navigate|path to|directions to|how do i get to|how to get to|bring me to|walk me to)\\b");
-	private static final Pattern STOP_NAVIGATION = Pattern.compile(
-		"^(stop|cancel|clear( the)? path|stop guiding|stop navigation|never mind|nevermind|im here|i am here)$");
-
-	/** Answers that need the player's account or live game data. Supplied by the plugin. */
-	interface Toolbox
+	/** The kinds of fact a question can ask about a wiki entry. */
+	enum Fact
 	{
-		String questReadiness(SageKnowledge.Entry quest);
-
-		String doableQuests();
-
-		String price(String itemName);
-
-		String xpToLevel(String skill, int level);
-
-		String skillLevel(String skill);
+		SUMMARY, WHERE, EXAMINE, MEMBERS, TRADEABLE, WEIGHT, COMBAT, HITPOINTS, SLAYER, AGGRESSIVE, STYLE,
+		LENGTH, DIFFICULTY, ITEMS, KILLS, RECOMMENDED, START, REQUIREMENTS, DROPS, QUEST_OF_ITEM
 	}
 
-	private static final Pattern DOABLE_QUESTS = Pattern.compile(
-		"\\b(what|which) quests? (can|could|should) i (do|start)\\b|\\bquests? (i can do|am i ready for|for me)\\b");
-	private static final Pattern CAN_I_DO = Pattern.compile(
-		"^(?:can|could) i (?:do|start|complete|finish|begin) (.+?)(?: yet| now)?$"
-			+ "|^am i ready for (.+)$|^do i (?:have|meet) (?:the )?req\\w* (?:for|to do) (.+)$");
-	private static final Pattern XP_WORDS = Pattern.compile("\\b(xp|exp|experience)\\b");
-	private static final Pattern LEVEL_THEN_SKILL = Pattern.compile("(?:level |lvl )?(\\d{1,2}) ([a-z]+)");
-	private static final Pattern SKILL_THEN_LEVEL = Pattern.compile("([a-z]+) (?:level |lvl )?(\\d{1,2})\\b");
-	private static final Pattern MY_LEVEL = Pattern.compile(
-		"whats? (?:level|lvl) is my ([a-z]+)|whats? (?:is )?my ([a-z]+) (?:level|lvl)|^my ([a-z]+) (?:level|lvl)$");
-	private static final Pattern PRICE_WORDS = Pattern.compile("\\b(price|worth|cost|costs|value|how much is|how much are|sell for|go for)\\b");
-	private static final Pattern PRICE_FILLER = Pattern.compile(
-		"\\b(how much|is|are|does|do|a|an|the|worth|cost|costs|price|prices|of|value|whats|ge|grand exchange|go for|sell for|on|it|currently)\\b");
+	// ================================================================ Cleaning up how people type
+
+	private static final Map<String, String> SLANG = new HashMap<>();
+	private static final List<String> FILLER = new ArrayList<>();
+
+	static
+	{
+		String[][] pairs = {
+			// texting shorthand
+			{"u", "you"}, {"ur", "your"}, {"r", "are"}, {"pls", "please"}, {"plz", "please"}, {"wat", "what"},
+			{"wut", "what"}, {"wht", "what"}, {"wha", "what"}, {"wher", "where"}, {"whr", "where"}, {"hw", "how"},
+			{"hows", "how is"}, {"wheres", "where is"}, {"whos", "who is"}, {"wats", "whats"},
+			{"ty", "thanks"}, {"thx", "thanks"}, {"tyty", "thanks"}, {"tysm", "thanks"}, {"thnx", "thanks"},
+			{"thanx", "thanks"}, {"wdym", "what do you mean"}, {"idk", "i dont know"}, {"dunno", "i dont know"},
+			{"rn", "right now"}, {"cuz", "because"}, {"bc", "because"}, {"k", "ok"}, {"kk", "ok"}, {"okie", "ok"},
+			{"wyd", "what are you doing"}, {"hbu", "how about you"}, {"wbu", "how about you"}, {"gn", "good night"},
+			{"cya", "bye"}, {"ttyl", "bye"}, {"gtg", "bye"}, {"g2g", "bye"}, {"brb", "bye"},
+			{"wanna", "want to"}, {"gonna", "going to"}, {"gotta", "have to"}, {"kinda", "kind of"},
+			{"lemme", "let me"}, {"gimme", "give me"}, {"tryna", "trying to"}, {"ya", "you"}, {"yall", "you"},
+			{"abt", "about"}, {"bout", "about"}, {"b4", "before"}, {"lvl", "level"}, {"lvls", "levels"},
+			{"exp", "xp"},
+			// OSRS shorthand
+			{"lumby", "lumbridge"}, {"fally", "falador"}, {"wildy", "wilderness"}, {"dbones", "dragon bones"},
+			{"rc", "runecraft"}, {"wc", "woodcutting"}, {"fm", "firemaking"}, {"str", "strength"},
+			{"def", "defence"}, {"defense", "defence"}, {"att", "attack"}, {"atk", "attack"}, {"hp", "hitpoints"},
+			{"slay", "slayer"}, {"mage", "magic"}, {"range", "ranged"}, {"pray", "prayer"}, {"herb", "herblore"},
+			{"con", "construction"}, {"hunt", "hunter"}, {"agil", "agility"}, {"smith", "smithing"},
+			{"grats", "gz"}, {"congrats", "gz"}, {"gratz", "gz"}, {"ge", "grand exchange"},
+			{"qp", "quest points"}, {"qps", "quest points"}, {"cb", "combat"}, {"inv", "inventory"},
+			{"invy", "inventory"}, {"f2p", "free to play"}, {"p2p", "members"},
+		};
+		for (String[] p : pairs)
+		{
+			SLANG.put(p[0], p[1]);
+		}
+		Collections.addAll(FILLER,
+			"deadass", "tf", "lowkey", "highkey", "fr", "frfr", "ong", "bruh", "bro", "dude", "fam", "son",
+			"literally", "mad", "hella", "wicked", "yo", "um", "uh", "umm", "uhh", "pls", "please",
+			"sage", "aldric", "actually", "basically", "just", "real", "quick", "quickly", "exactly",
+			"jawn", "bruv", "mate", "lol", "lmao", "haha");
+	}
+
+	/** Lower-cases, rewrites slang, drops filler and squashes stretched words ("whyyy" -> "why"). */
+	static String clean(String message)
+	{
+		String normalized = SageKnowledge.normalize(message == null ? "" : message);
+		String[] words = normalized.split(" ");
+		StringBuilder out = new StringBuilder();
+		for (String raw : words)
+		{
+			String word = raw.replaceAll("(.)\\1{2,}", "$1");
+			if (word.isEmpty())
+			{
+				continue;
+			}
+			// filler is dropped, unless it's the whole message ("lol" on its own still gets a reply)
+			if (FILLER.contains(word) && words.length > 1)
+			{
+				continue;
+			}
+			String replacement = SLANG.get(word);
+			if (out.length() > 0)
+			{
+				out.append(' ');
+			}
+			out.append(replacement != null ? replacement : word);
+		}
+		return out.toString();
+	}
+
+	// ================================================================ Patterns
+
+	private static Pattern p(String regex)
+	{
+		return Pattern.compile(regex);
+	}
+
+	private static final Pattern NAVIGATE = p(
+		"\\b(take me to|take me|show me the way to|show me the way|show the way|guide me to|guide me|lead me to|lead me"
+			+ "|navigate to|navigate|path to|directions to|how do i get to|how to get to|how can i get to|bring me to"
+			+ "|walk me to|route to|way to get to)\\b");
+	private static final Pattern STOP_NAVIGATION = p(
+		"^(stop|cancel|clear( the)? path|stop guiding|stop navigation|stop navigating|never mind|nevermind|nvm"
+			+ "|im here|i am here|i made it|im there)$");
+	private static final Pattern REPEAT = p("^(say that again|repeat|repeat that|what did you say|come again|pardon|huh|sorry)$");
+	private static final Pattern MORE = p(
+		"^(tell me more|more|more info|more information|go on|continue|keep going|elaborate|details|more details"
+			+ "|anything else|what else|tell me more about (it|that|them|him|her))$");
+	private static final Pattern WHAT_ABOUT = p("^(what about|how about|and what about|what of|and) (.+)$");
+	private static final Pattern WHY = p("^why\\b");
+	private static final Pattern FOLLOW_UP = p("\\b(it|its|there|that|this|he|she|they|him|her|them|one|those|these)\\b");
+
+	private static final Pattern SCAM = p(
+		"doubl(e|ing) (my |your )?(money|gp|cash|coins|items)|free armou?r trim|trimm?ing armou?r|buying gf|drop party"
+			+ "|(buy|sell|selling|buying) (gp|gold) for|rwt|real world trad|account shar|share (my|your) (password|account|bank pin)"
+			+ "|(give|tell) (me )?(your|my) (password|bank pin|pin)|stake me|lend me|trust trade");
+	private static final Pattern INSULT = p(
+		"\\b(stupid|dumb|idiot|trash|noob|useless|suck|sucks|shut up|stfu|ugly|bad bot|worst|garbage|lame|clown|bozo"
+			+ "|dogwater|braindead|moron|loser|annoying|hate you)\\b");
+
+	// account questions
+	private static final Pattern XP_WORDS = p("\\b(xp|experience)\\b");
+	private static final Pattern LEVEL_THEN_SKILL = p("(\\d{1,2}) ([a-z]+)");
+	private static final Pattern SKILL_THEN_LEVEL = p("([a-z]+) (?:level )?(\\d{1,2})\\b");
+	private static final Pattern MY_LEVEL = p(
+		"whats? (?:level|lvl) is my ([a-z]+)|whats? (?:is )?my ([a-z]+) (?:level|lvl)|^my ([a-z]+) (?:level|lvl)$"
+			+ "|how (?:high|good) is my ([a-z]+)|what (?:level|lvl) (?:am i|do i have) (?:in|at) ([a-z]+)");
+	private static final Pattern MY_COMBAT = p(
+		"\\b(my combat( level)?|what combat (level )?am i|whats my combat|what is my combat|how strong am i)\\b");
+	private static final Pattern MY_TOTAL = p("\\b(total level|my total|whats my total|overall level)\\b");
+	private static final Pattern MY_QP = p("\\b(how many quest points|my quest points|quest points do i have|whats my quest points)\\b");
+	private static final Pattern WHERE_AM_I = p("^(where am i|where are we|what is this place|where is this|what place is this|where am i at)$");
+	private static final Pattern MY_NAME = p("\\b(whats my name|what is my name|who am i|do you know me|do you know who i am|my username)\\b");
+	private static final Pattern MY_ITEMS = p(
+		"\\b(whats|what is|what do i have|what have i got|show me|list)\\b.*\\b(inventory|bank|equipment|gear)\\b"
+			+ "|\\bwhat am i (wearing|holding|carrying|using)\\b|\\bwhats in my (inventory|bank|bag|pack)\\b");
+	private static final Pattern MY_VALUE = p(
+		"\\b(bank|inventory|gear|equipment|stuff|wealth) (worth|value)\\b|\\bhow much is my (bank|inventory|stuff|gear|equipment)"
+			+ "|\\bnet ?worth\\b|\\bhow rich am i\\b|\\bvalue of my (bank|inventory|gear|equipment)\\b"
+			+ "|\\bhow much (money|gold|gp|cash) do i have\\b");
+	private static final Pattern KILL_SUGGESTION = p(
+		"\\bwhat (should|can|could) i (kill|fight|attack|train on|slay)\\b|\\bgood monsters?\\b|\\bwhat monsters? (should|can|could) i\\b"
+			+ "|\\bwhere should i train (combat|melee|attack|strength|defence|ranged|magic)\\b|\\bmonsters? for my level\\b"
+			+ "|\\bwhat to kill\\b|\\bbest monsters? (for me|to kill|to train on)\\b");
+	private static final Pattern TRAIN_SUGGESTION = p(
+		"\\b(what|which) (skill )?should i (train|level|work on)\\b|\\bwhat to train\\b|\\bwhat skill (to|should i)\\b");
+	private static final Pattern BORED = p(
+		"\\b(im bored|i am bored|so bored|nothing to do|what should i do|give me something to do"
+			+ "|any ideas|what now|whats next|what do i do now|suggest something)\\b");
+	private static final Pattern DOABLE_QUESTS = p(
+		"\\b(what|which) quests? (can|could|should) i (do|start)\\b|\\bquests? (i can do|am i ready for|for me)\\b"
+			+ "|\\bwhat quests? (are )?(available|left)\\b|\\bsuggest a quest\\b|\\bwhat quest next\\b");
+	private static final Pattern CAN_I_DO = p(
+		"^(?:can|could) i (?:do|start|complete|finish|begin|try|kill|fight|beat) (.+?)(?: yet| now| already)?$"
+			+ "|^am i (?:ready|able|good enough|strong enough|high enough) (?:for|to do|to kill|to fight) (.+)$"
+			+ "|^do i (?:have|meet) (?:the |all the )?req\\w* (?:for|to do) (.+)$"
+			+ "|^is (.+?) (?:possible|doable) for me$");
+	private static final Pattern PRICE_WORDS = p(
+		"\\b(price|prices|worth|cost|costs|value|how much is|how much are|how much do|how much does|sell for|go for|sells for|goes for)\\b");
+	private static final Pattern PRICE_FILLER = p(
+		"\\b(how much|is|are|does|do|a|an|the|worth|cost|costs|price|prices|of|value|whats|what|grand exchange|go|goes|sell|sells"
+			+ "|for|on|it|currently|right now|today|these days|one|some|current)\\b");
+
+	// fact questions about a wiki entry, checked in this order
+	private static final Object[][] FACTS = {
+		{Fact.EXAMINE, p("\\b(examine|look like|looks like|description|describe)\\b")},
+		{Fact.MEMBERS, p("\\b(members only|members|member|free to play|is it free)\\b")},
+		{Fact.TRADEABLE, p("\\b(tradeable|tradable|trade|can i sell|sellable)\\b")},
+		{Fact.WEIGHT, p("\\b(weigh|weighs|weight|heavy)\\b")},
+		{Fact.SLAYER, p("\\b(slayer (level|requirement|req)|need slayer|slayer to (kill|fight)|slayer for)\\b")},
+		{Fact.HITPOINTS, p("\\b(hitpoints|health|life points|how tanky)\\b")},
+		{Fact.AGGRESSIVE, p("\\b(aggressive|aggro|attack me|attack first|hostile)\\b")},
+		{Fact.STYLE, p("\\b(attack style|attack with|attacks with|what style|weak to|weakness|weak against|fight with|fights with)\\b")},
+		{Fact.COMBAT, p("\\b(combat level|combat|what level is|how strong is|how strong are|how high level|level of)\\b")},
+		{Fact.LENGTH, p("\\b(how long|length|how quick)\\b")},
+		{Fact.DIFFICULTY, p("\\b(how hard|how difficult|difficulty|is it hard|is it easy|how easy|difficult)\\b")},
+		{Fact.ITEMS, p("\\b(bring|items needed|items do i need|what items|supplies|items for|what to take|what should i take)\\b")},
+		{Fact.KILLS, p("\\b(what do i (have to|need to) (kill|fight)|enemies|bosses in|boss in|fight in|kill in|kills)\\b")},
+		{Fact.RECOMMENDED, p("\\b(recommended|recommend|suggested)\\b")},
+		{Fact.START, p("\\b(start|starts|begin|begins|started)\\b")},
+		{Fact.REQUIREMENTS, p("\\b(req|reqs|requirement|requirements|need|needs|needed|required|prereq|prereqs|prerequisites)\\b")},
+		{Fact.DROPS, p("\\b(drop|drops|dropped|where (do|can) i get|how (do|can|would) i (get|obtain|find|farm)|how to (get|obtain|farm)|source of|sources|farm)\\b")},
+		{Fact.QUEST_OF_ITEM, p("\\b(which|what) quest\\b")},
+		{Fact.WHERE, p("\\b(where|location|located|find|found|spawn|spawns|lives|live|hang out|hangs out)\\b")},
+	};
+
+	// ================================================================ Replies with variety
+
+	private final Random random = new Random();
+
+	private String pick(String... options)
+	{
+		return options[random.nextInt(options.length)];
+	}
+
+	private static final String[] JOKES = {
+		"Why did the goblin refuse the quest? It had no stomach for the Cook's cake.",
+		"I asked a cow for directions in Lumbridge. It said 'moo-ve along'.",
+		"A skeleton walks into the Wizards' Tower. Nobody notices; he has no body to notice.",
+		"How does a dwarf keep his beard tidy? With a mithril comb and a great deal of patience.",
+		"I once tried to teleport to Varrock and arrived in Lumbridge. Old habits.",
+		"Why don't imps ever win at cards? They keep teleporting away with the deck.",
+		"Why did the chicken cross the River Lum? To escape the level 3s.",
+		"I told a guard in Falador a joke about White Knights. He didn't laugh; it was too pale.",
+	};
+	private static final String[] INSULT_REPLIES = {
+		"I have been called worse by goblins, and they at least smelled honest.",
+		"Three hundred years of study, and still the young ones think shouting is wisdom.",
+		"Your words bounce off my robes like arrows off a rune platebody.",
+		"Mind your tongue, or I'll teleport you to the middle of the Wilderness.",
+		"Hmph. Even a level 2 man in Lumbridge has better manners.",
+	};
+
+	// ================================================================ State
 
 	private Toolbox toolbox;
-	private final Random random = new Random();
+	private SageKnowledge.Entry lastTopic;
+	private Fact lastFact;
+	private String lastAnswer;
+	private List<SageKnowledge.Entry> pendingChoices = Collections.emptyList();
+	private String pendingQuestion;
 
 	void setToolbox(Toolbox toolbox)
 	{
 		this.toolbox = toolbox;
 	}
 
-	private SageKnowledge.Entry lastTopic;               // for "where is it?" follow-ups
-	private List<SageKnowledge.Entry> pendingChoices = Collections.emptyList(); // after "did you mean"
-	private String pendingQuestion;
-
 	/** Forget the conversation, for example after logging out. */
 	void reset()
 	{
 		lastTopic = null;
+		lastFact = null;
+		lastAnswer = null;
 		pendingChoices = Collections.emptyList();
 		pendingQuestion = null;
 	}
 
-	/**
-	 * Replies to one message. {@code knowledge} may be null if the wiki file is missing or still loading.
-	 */
+	// ================================================================ Entry point
+
+	/** Replies to one message. {@code knowledge} may be null if the wiki file is missing or still loading. */
 	Reply respond(String message, SageKnowledge knowledge, boolean knowledgeLoading)
 	{
+		List<String> parts = splitQuestions(message == null ? "" : message);
+		if (parts.size() <= 1)
+		{
+			return remember(respondOne(message, knowledge, knowledgeLoading));
+		}
+		StringBuilder out = new StringBuilder();
+		for (String part : parts)
+		{
+			Reply r = respondOne(part, knowledge, knowledgeLoading);
+			if (r.navigate != null || r.stopNavigation)
+			{
+				return r;
+			}
+			if (out.length() > 0)
+			{
+				out.append(' ');
+			}
+			out.append(r.text);
+		}
+		return remember(Reply.say(out.toString()));
+	}
+
+	private Reply remember(Reply r)
+	{
+		if (r.text != null)
+		{
+			lastAnswer = r.text;
+		}
+		return r;
+	}
+
+	/** "where is hans? what does he do?" -> two questions (at most three). */
+	static List<String> splitQuestions(String message)
+	{
+		List<String> parts = new ArrayList<>();
+		for (String piece : message.split("\\?+|\\s+also\\s+|(?<=[.!])\\s+"))
+		{
+			String trimmed = piece.trim();
+			if (trimmed.isEmpty())
+			{
+				continue;
+			}
+			if (SageKnowledge.normalize(trimmed).split(" ").length >= 2 || parts.isEmpty())
+			{
+				parts.add(trimmed);
+			}
+			else
+			{
+				parts.set(parts.size() - 1, parts.get(parts.size() - 1) + " " + trimmed);
+			}
+		}
+		return parts.size() > 3 ? parts.subList(0, 3) : parts;
+	}
+
+	private Reply respondOne(String message, SageKnowledge knowledge, boolean knowledgeLoading)
+	{
 		String text = clean(message);
+		if (text.isEmpty())
+		{
+			return Reply.say(pick("Speak up, adventurer! Ask me of places, folk, items, monsters or quests.",
+				"Yes? I'm listening.", "Ask away, traveller."));
+		}
 		if (STOP_NAVIGATION.matcher(text).matches())
 		{
 			return Reply.stopGuiding();
+		}
+		if (REPEAT.matcher(text).matches() && lastAnswer != null)
+		{
+			return Reply.say(pick("I said: ", "Once more: ", "") + lastAnswer);
+		}
+		if (SCAM.matcher(text).find())
+		{
+			return Reply.say(pick(
+				"Beware! That sounds like one of the oldest scams in Gielinor. Never hand over items, gold or passwords to anyone promising more back.",
+				"Careful, traveller. Doubling, trimming and 'trust trades' are scams as old as Lumbridge. Keep your gold and your password to yourself.",
+				"That has the stink of a scam. No honest adventurer will ever need your password, bank PIN or a 'loan' of your gear."));
+		}
+		if (INSULT.matcher(text).find() && isAimedAtSage(text))
+		{
+			return Reply.say(pick(INSULT_REPLIES));
 		}
 		if (knowledge != null && NAVIGATE.matcher(text).find())
 		{
 			return guide(text, knowledge);
 		}
-		return Reply.say(talk(message, knowledge, knowledgeLoading));
+
+		String smallTalk = smallTalk(text, knowledge);
+		if (smallTalk != null)
+		{
+			return Reply.say(smallTalk);
+		}
+
+		// Answering "yes" or "no" after a "did you mean"
+		if (!pendingChoices.isEmpty())
+		{
+			if (text.matches("^(yes|yeah|yep|yea|ya|sure|correct|that one|ok|yes please|the first one|first)$"))
+			{
+				SageKnowledge.Entry chosen = pendingChoices.get(0);
+				pendingChoices = Collections.emptyList();
+				return Reply.say(answerAbout(chosen, pendingQuestion));
+			}
+			if (text.matches("^(the second one|second)$") && pendingChoices.size() > 1)
+			{
+				SageKnowledge.Entry chosen = pendingChoices.get(1);
+				pendingChoices = Collections.emptyList();
+				return Reply.say(answerAbout(chosen, pendingQuestion));
+			}
+			if (text.matches("^(no|nope|nah|neither|wrong|none of those|none)$"))
+			{
+				pendingChoices = Collections.emptyList();
+				return Reply.say(pick("Then try asking another way, and I'll search my scrolls again.",
+					"Hmm. Could you put it another way?"));
+			}
+		}
+
+		if (knowledge == null)
+		{
+			return Reply.say(knowledgeLoading
+				? "One moment, I'm still unrolling my scrolls. Ask me again shortly."
+				: "My scrolls are empty! Build the wiki knowledge file to fill them.");
+		}
+
+		String account = accountQuestion(text, knowledge);
+		if (account != null)
+		{
+			return Reply.say(account);
+		}
+
+		if (MORE.matcher(text).matches())
+		{
+			return Reply.say(lastTopic == null ? "More about what, traveller? Ask me of something first." : details(lastTopic));
+		}
+		if (WHY.matcher(text).find() && SageKnowledge.tokens(text).size() <= 2)
+		{
+			return Reply.say(pick("My scrolls tell me what, not always why. Some mysteries the gods keep to themselves.",
+				"Why? Ah, that's a question for a philosopher, not a librarian.",
+				"The wiki-scrolls record facts, traveller, not reasons."));
+		}
+
+		// "what about the cook?" -> same kind of question, new subject
+		Matcher whatAbout = WHAT_ABOUT.matcher(text);
+		if (whatAbout.matches() && lastFact != null)
+		{
+			SageKnowledge.Match match = knowledge.find(whatAbout.group(2));
+			if (match.entry != null)
+			{
+				lastTopic = match.entry;
+				return Reply.say(answerFact(match.entry, lastFact));
+			}
+		}
+
+		return Reply.say(lookUp(text, knowledge));
 	}
+
+	// ================================================================ Looking things up
+
+	private String lookUp(String text, SageKnowledge knowledge)
+	{
+		SageKnowledge.Match match = knowledge.find(text);
+
+		if (match.entry != null)
+		{
+			pendingChoices = Collections.emptyList();
+			return answerAbout(match.entry, text);
+		}
+
+		// "where is it?" -> the last thing we talked about
+		if (lastTopic != null && FOLLOW_UP.matcher(text).find() && match.others.isEmpty())
+		{
+			return answerAbout(lastTopic, text);
+		}
+
+		if (!match.others.isEmpty())
+		{
+			pendingChoices = match.others;
+			pendingQuestion = text;
+			List<String> titles = new ArrayList<>();
+			for (SageKnowledge.Entry e : match.others)
+			{
+				titles.add(e.t);
+			}
+			return pick("I'm not certain what you mean. Did you mean ", "Hmm, do you mean ", "Perhaps you mean ")
+				+ orList(titles) + "?";
+		}
+
+		// Last resort: search the text of every page
+		SageKnowledge.Passage passage = knowledge.searchText(text);
+		if (passage != null)
+		{
+			lastTopic = passage.entry;
+			lastFact = Fact.SUMMARY;
+			return pick("Here's what my scrolls say about ", "I found this under ", "From the scroll on ")
+				+ passage.entry.t + ": " + passage.text;
+		}
+
+		return pick(
+			"Hmm, that is not written in any scroll I carry. Try asking about a place, person, item, monster or quest.",
+			"My scrolls are silent on that, traveller. Perhaps ask it another way?",
+			"I've no record of that. Try naming the thing you're curious about, like 'where is Hans?'.");
+	}
+
+	private static Fact detectFact(String text)
+	{
+		for (Object[] f : FACTS)
+		{
+			if (((Pattern) f[1]).matcher(text).find())
+			{
+				return (Fact) f[0];
+			}
+		}
+		return null;
+	}
+
+	/** Answers about an entry, using the kind of fact the question asks for. */
+	private String answerAbout(SageKnowledge.Entry e, String text)
+	{
+		Fact fact = detectFact(text == null ? "" : text);
+		lastTopic = e;
+		lastFact = fact == null ? Fact.SUMMARY : fact;
+		return answerFact(e, lastFact);
+	}
+
+	/** Words the answer for one fact, falling back to a summary when the scrolls don't say. */
+	private String answerFact(SageKnowledge.Entry e, Fact fact)
+	{
+		String t = e.t;
+		String kind = e.k == null ? "" : e.k;
+		String value;
+		switch (fact)
+		{
+			case WHERE:
+				if ((value = e.field("location")) != null)
+				{
+					return pick("You'll find " + t + " at " + value + ".", t + " can be found at " + value + ".",
+						t + "? Look around " + value + ".") + navHint(e);
+				}
+				if ((value = e.field("spawns")) != null)
+				{
+					return pick(t + " can be found around " + value + ".", "Look for " + t + " in " + value + ".",
+						"You'll find " + t + " at " + value + ".") + navHint(e);
+				}
+				if (kind.equals("quest") && (value = e.field("start")) != null)
+				{
+					return "To start " + t + ": " + value + navHint(e);
+				}
+				if (kind.equals("item") && e.d != null && !e.d.isEmpty())
+				{
+					return t + " isn't found in one place, but it's dropped by " + join(e.d, 5) + ".";
+				}
+				if (e.p != null && !e.p.isEmpty())
+				{
+					return t + " is on the map, though my scrolls don't name the spot. Say \"take me there\" and I'll show you.";
+				}
+				return missing("where to find " + t, e);
+			case EXAMINE:
+				return (value = e.field("examine")) != null
+					? pick("Its examine text reads: \"" + value + "\"", "\"" + value + "\", or so the examine says.")
+					: missing("the examine text of " + t, e);
+			case MEMBERS:
+				if ((value = e.field("members")) == null)
+				{
+					return missing("whether " + t + " is members-only", e);
+				}
+				return value.toLowerCase(Locale.ROOT).startsWith("y")
+					? pick(t + " is members-only.", "Members only, I'm afraid. " + t + " needs membership.")
+					: pick(t + " is free-to-play.", "Good news: " + t + " is available to free players.");
+			case TRADEABLE:
+				if ((value = e.field("tradeable")) == null)
+				{
+					return missing("whether " + t + " can be traded", e);
+				}
+				return value.toLowerCase(Locale.ROOT).startsWith("y")
+					? pick(t + " can be traded.", "Yes, " + t + " is tradeable.")
+					: pick(t + " can't be traded.", "No, " + t + " is untradeable.");
+			case WEIGHT:
+				return (value = e.field("weight")) != null
+					? pick(t + " weighs " + value + " kg.", "It weighs " + value + " kg.")
+					: missing("how heavy " + t + " is", e);
+			case COMBAT:
+				if ((value = e.field("combat")) == null)
+				{
+					return missing("the combat level of " + t, e);
+				}
+				return pick(t + " is combat level " + value + ".", "Combat level " + value + ".") + compareCombat(value);
+			case HITPOINTS:
+				return (value = e.field("hitpoints")) != null
+					? pick(t + " has " + value + " hitpoints.", "It has " + value + " hitpoints.")
+					: missing("how many hitpoints " + t + " has", e);
+			case SLAYER:
+				if ((value = e.field("slaylvl")) == null)
+				{
+					return kind.equals("monster") ? t + " doesn't need a Slayer level to fight." : missing("a Slayer level for " + t, e);
+				}
+				return "You need " + value + " Slayer to fight " + t + "." + compareSkill("Slayer", value);
+			case AGGRESSIVE:
+				if ((value = e.field("aggressive")) == null)
+				{
+					return missing("whether " + t + " is aggressive", e);
+				}
+				return value.toLowerCase(Locale.ROOT).startsWith("y")
+					? pick(t + " is aggressive, so it'll attack you on sight.", "Yes, " + t + " will attack first. Stay sharp.")
+					: pick(t + " isn't aggressive; it won't attack unless you do.", "No, " + t + " leaves you alone unless provoked.");
+			case STYLE:
+				return (value = e.field("attack style")) != null
+					? pick(t + " attacks with " + value + ".", "It fights with " + value + ".")
+					: missing("how " + t + " fights", e);
+			case LENGTH:
+				return (value = e.field("length")) != null
+					? pick(t + " is " + value.toLowerCase(Locale.ROOT) + " in length.", "Length: " + value + ".")
+					: missing("how long " + t + " takes", e);
+			case DIFFICULTY:
+				return (value = e.field("difficulty")) != null
+					? pick(t + " is rated " + value + ".", "Difficulty: " + value + ".")
+					: missing("how hard " + t + " is", e);
+			case ITEMS:
+				if ((value = e.field("items")) != null)
+				{
+					return "For " + t + ", bring: " + value;
+				}
+				return kind.equals("quest") ? t + " doesn't need any items up front." : missing("what to bring for " + t, e);
+			case KILLS:
+				if ((value = e.field("kills")) != null)
+				{
+					return "During " + t + " you'll fight: " + value;
+				}
+				return kind.equals("quest") ? "You won't need to fight anything in " + t + "." : missing("what you fight in " + t, e);
+			case RECOMMENDED:
+				return (value = e.field("recommended")) != null
+					? "Recommended for " + t + ": " + value
+					: missing("recommendations for " + t, e);
+			case START:
+				return (value = e.field("start")) != null
+					? pick("To start " + t + ": " + value, t + " begins like this: " + value) + navHint(e)
+					: answerFact(e, Fact.WHERE);
+			case REQUIREMENTS:
+				if (!kind.equals("quest"))
+				{
+					return summaryOf(e);
+				}
+				value = e.field("requirements");
+				String base = value == null ? t + " has no quest or skill requirements." : t + " requires: " + value + ".";
+				return toolbox != null ? base + " " + toolbox.questReadiness(e) : base;
+			case DROPS:
+				if (e.d != null && !e.d.isEmpty())
+				{
+					return pick(t + " is dropped by " + join(e.d, 5) + ".", "You can get " + t + " from " + join(e.d, 5) + ".");
+				}
+				return kind.equals("item") ? "My scrolls don't list any monster that drops " + t + ". " + summaryOf(e) : summaryOf(e);
+			case QUEST_OF_ITEM:
+				if ((value = e.field("quest")) == null || value.equalsIgnoreCase("no"))
+				{
+					return kind.equals("item") ? t + " isn't tied to any quest." : summaryOf(e);
+				}
+				return pick(t + " is used in " + value + ".", t + " is part of " + value + ".");
+			case SUMMARY:
+			default:
+				return summaryOf(e);
+		}
+	}
+
+	private String summaryOf(SageKnowledge.Entry e)
+	{
+		StringBuilder out = new StringBuilder(e.s != null ? e.s : e.t + ".");
+		String kind = e.k == null ? "" : e.k;
+		switch (kind)
+		{
+			case "quest":
+				appendFact(out, "Difficulty", e.field("difficulty"));
+				appendFact(out, "Length", e.field("length"));
+				break;
+			case "monster":
+				appendFact(out, "Combat level", e.field("combat"));
+				appendFact(out, "Slayer level", e.field("slaylvl"));
+				break;
+			case "npc":
+				appendFact(out, "Found at", e.field("location"));
+				break;
+			case "item":
+				if (e.s == null)
+				{
+					appendFact(out, "Examine", e.field("examine"));
+				}
+				break;
+			default:
+				break;
+		}
+		return out.toString();
+	}
+
+	/** Everything else the scrolls hold about an entry, for "tell me more". */
+	private String details(SageKnowledge.Entry e)
+	{
+		StringBuilder out = new StringBuilder();
+		if (e.x != null && e.s != null && e.x.length() > e.s.length())
+		{
+			String rest = e.x.startsWith(e.s) ? e.x.substring(e.s.length()).trim() : e.x;
+			if (!rest.isEmpty())
+			{
+				out.append(rest.length() > 400 ? rest.substring(0, 400).replaceAll("\\s\\S*$", "") + "..." : rest);
+			}
+		}
+		String[][] labels = {
+			{"examine", "Examine"}, {"members", "Members"}, {"combat", "Combat level"}, {"hitpoints", "Hitpoints"},
+			{"slaylvl", "Slayer level"}, {"attack style", "Attack style"}, {"aggressive", "Aggressive"},
+			{"location", "Location"}, {"spawns", "Found in"}, {"difficulty", "Difficulty"}, {"length", "Length"},
+			{"tradeable", "Tradeable"}, {"weight", "Weight"}, {"quest", "Quest"}, {"race", "Race"}, {"shop", "Shop"},
+		};
+		for (String[] l : labels)
+		{
+			appendFact(out, l[1], e.field(l[0]));
+		}
+		if (e.d != null && !e.d.isEmpty())
+		{
+			appendFact(out, "Dropped by", join(e.d, 4));
+		}
+		String text = out.toString().trim();
+		return text.isEmpty()
+			? "That's all my scrolls hold on " + e.t + "."
+			: pick("More on " + e.t + ": ", "Let me see... ", "") + text;
+	}
+
+	private String missing(String what, SageKnowledge.Entry e)
+	{
+		return pick("My scrolls don't say " + what + ". ", "I can't find " + what + " in my scrolls. ") + summaryOf(e);
+	}
+
+	private String navHint(SageKnowledge.Entry e)
+	{
+		return e.p != null && !e.p.isEmpty() && random.nextInt(3) == 0 ? " Say \"take me there\" and I'll show you the way." : "";
+	}
+
+	private String compareCombat(String monsterLevel)
+	{
+		Integer level = firstNumber(monsterLevel);
+		if (toolbox == null || level == null)
+		{
+			return "";
+		}
+		int mine = toolbox.combatLevel();
+		if (level > mine + 20)
+		{
+			return " That's well above your " + mine + "; tread carefully.";
+		}
+		if (level < mine - 20)
+		{
+			return " You're level " + mine + ", so it shouldn't trouble you.";
+		}
+		return " You're level " + mine + ", a fair match.";
+	}
+
+	private String compareSkill(String skill, String needed)
+	{
+		if (toolbox == null)
+		{
+			return "";
+		}
+		Integer need = firstNumber(needed);
+		Integer have = toolbox.level(skill);
+		if (need == null || have == null)
+		{
+			return "";
+		}
+		return have >= need ? " You have " + have + ", so you're good to go." : " You have " + have + ", so not yet.";
+	}
+
+	// ================================================================ Navigation requests
 
 	/** "Take me to Lumbridge", "show me the way" (to the last topic). */
 	private Reply guide(String text, SageKnowledge knowledge)
@@ -209,7 +804,6 @@ class SageChat
 		{
 			if (match != null && !match.others.isEmpty())
 			{
-				pendingChoices = Collections.emptyList();
 				List<String> titles = new ArrayList<>();
 				for (SageKnowledge.Entry e : match.others)
 				{
@@ -225,8 +819,7 @@ class SageChat
 			// An item: guide to the first monster that drops it and has a known location
 			for (String source : target.d)
 			{
-				String monster = source.replaceAll("\\s*\\(.*\\)$", "");
-				SageKnowledge.Entry dropper = knowledge.byTitle(monster);
+				SageKnowledge.Entry dropper = knowledge.byTitle(source.replaceAll("\\s*\\(.*\\)$", ""));
 				if (dropper != null && dropper.p != null && !dropper.p.isEmpty())
 				{
 					return Reply.guideTo(dropper);
@@ -240,137 +833,8 @@ class SageChat
 		return Reply.guideTo(target);
 	}
 
-	private String talk(String message, SageKnowledge knowledge, boolean knowledgeLoading)
-	{
-		String text = clean(message);
-		if (text.isEmpty())
-		{
-			return "Speak up, adventurer! Ask me of places, folk, items, monsters or quests.";
-		}
+	// ================================================================ The player's account
 
-		// Warnings and small talk come first
-		if (SCAM.matcher(text).find())
-		{
-			return "Beware! That sounds like one of the oldest scams in Gielinor. Never trade away your items, "
-				+ "gold or password to anyone who promises more in return.";
-		}
-		if (INSULT.matcher(text).find() && isAimedAtSage(text))
-		{
-			return pick(INSULT_REPLIES);
-		}
-		if (GREETING.matcher(text).matches())
-		{
-			return "Greetings, traveller! Ask me of places, folk, items, monsters or quests.";
-		}
-		if (HOW_ARE_YOU.matcher(text).find())
-		{
-			return "Old, but my scrolls are in order. And you? Is there something you wish to know?";
-		}
-		if (WHO_ARE_YOU.matcher(text).find())
-		{
-			return "I am Sage Aldric, keeper of the wiki-scrolls. What I have read, I can share. "
-				+ "What I have not, I will not pretend to know.";
-		}
-		if (HELP.matcher(text).find())
-		{
-			return "Ask me things like: where is Hans? What drops dragon bones? Can I do Dragon Slayer? "
-				+ "What quests can I do? How much is a lobster worth? How much xp to 70 cooking? "
-				+ "Or say \"take me to Lumbridge\" and I'll show you the way.";
-		}
-		if (THANKS.matcher(text).find())
-		{
-			return "You are most welcome. Knowledge shared is knowledge doubled.";
-		}
-		if (BYE.matcher(text).matches())
-		{
-			return "Farewell, traveller. Mind the Wilderness.";
-		}
-		if (COMPLIMENT.matcher(text).find())
-		{
-			return "Flattery! It has been a century since anyone said something kind to me. Thank you.";
-		}
-		if (LAUGH.matcher(text).matches())
-		{
-			return "Heh. Laughter keeps the beard white and the mind sharp.";
-		}
-		if (JOKE.matcher(text).find())
-		{
-			return pick(JOKES);
-		}
-		if (GZ.matcher(text).find())
-		{
-			return "Gz indeed! Every level is a step toward wisdom.";
-		}
-		if (SIT.matcher(text).matches())
-		{
-			return "I have stood for three hundred years. I shall not sit now.";
-		}
-
-		// Answering "yes" or "no" after a "did you mean"
-		if (!pendingChoices.isEmpty())
-		{
-			if (YES.matcher(text).matches())
-			{
-				SageKnowledge.Entry chosen = pendingChoices.get(0);
-				String question = pendingQuestion;
-				pendingChoices = Collections.emptyList();
-				lastTopic = chosen;
-				return SageKnowledge.answerAbout(chosen, question);
-			}
-			if (NO.matcher(text).matches())
-			{
-				pendingChoices = Collections.emptyList();
-				return "Then try asking another way, and I'll search my scrolls again.";
-			}
-		}
-
-		// Real questions go to the wiki knowledge
-		if (knowledge == null)
-		{
-			return knowledgeLoading
-				? "One moment, I'm still unrolling my scrolls. Ask me again shortly."
-				: "My scrolls are empty! Build the wiki knowledge file to fill them.";
-		}
-
-		text = GREETING_PREFIX.matcher(text).replaceFirst("");
-
-		String fromAccount = accountQuestion(text, knowledge);
-		if (fromAccount != null)
-		{
-			return fromAccount;
-		}
-
-		SageKnowledge.Match match = knowledge.find(text);
-
-		if (match.entry != null)
-		{
-			lastTopic = match.entry;
-			pendingChoices = Collections.emptyList();
-			return SageKnowledge.answerAbout(match.entry, text);
-		}
-
-		// "Where is it?" -> the last thing we talked about
-		if (lastTopic != null && FOLLOW_UP.matcher(text).find() && match.others.isEmpty())
-		{
-			return SageKnowledge.answerAbout(lastTopic, text);
-		}
-
-		if (!match.others.isEmpty())
-		{
-			pendingChoices = match.others;
-			pendingQuestion = text;
-			List<String> titles = new ArrayList<>();
-			for (SageKnowledge.Entry e : match.others)
-			{
-				titles.add(e.t);
-			}
-			return "I'm not certain what you mean. Did you mean " + orList(titles) + "?";
-		}
-
-		return pick(UNKNOWN);
-	}
-
-	/** Questions about the player's own account and live game data. Returns null if it isn't one. */
 	private String accountQuestion(String text, SageKnowledge knowledge)
 	{
 		if (toolbox == null)
@@ -378,7 +842,6 @@ class SageChat
 			return null;
 		}
 
-		// "how much xp to 70 cooking", "xp until cooking 70"
 		if (XP_WORDS.matcher(text).find())
 		{
 			Matcher m = LEVEL_THEN_SKILL.matcher(text);
@@ -401,19 +864,90 @@ class SageChat
 			}
 		}
 
-		// "what level is my attack"
+		if (MY_COMBAT.matcher(text).find())
+		{
+			return pick("You're combat level ", "Your combat level is ") + toolbox.combatLevel() + ".";
+		}
+		if (MY_TOTAL.matcher(text).find())
+		{
+			return pick("Your total level is ", "Total level: ") + toolbox.totalLevel() + ".";
+		}
 		Matcher level = MY_LEVEL.matcher(text);
 		if (level.find())
 		{
-			String skill = level.group(1) != null ? level.group(1) : level.group(2) != null ? level.group(2) : level.group(3);
-			String answer = toolbox.skillLevel(skill);
-			if (answer != null)
+			for (int g = 1; g <= level.groupCount(); g++)
 			{
-				return answer;
+				if (level.group(g) != null)
+				{
+					String answer = toolbox.skillLevel(level.group(g));
+					if (answer != null)
+					{
+						return answer;
+					}
+				}
 			}
 		}
-
-		// "what quests can i do"
+		if (MY_QP.matcher(text).find())
+		{
+			return pick("You have ", "You've earned ") + toolbox.questPoints() + " quest points.";
+		}
+		if (WHERE_AM_I.matcher(text).matches())
+		{
+			return toolbox.whereAmI();
+		}
+		if (MY_NAME.matcher(text).find())
+		{
+			String name = toolbox.playerName();
+			return name == null ? "I don't know your name yet, traveller."
+				: pick("You're " + name + ", of course!", "Your name is " + name + ". I never forget a face... or a username.");
+		}
+		if (MY_VALUE.matcher(text).find())
+		{
+			String where = text.contains("inventory") ? "inventory" : text.matches(".*\\b(gear|equipment)\\b.*") ? "equipment" : "bank";
+			long value = toolbox.itemsValue(where);
+			if (value < 0)
+			{
+				return "Open your bank once so I can see what's inside, then ask me again.";
+			}
+			return "Your " + where + " is worth about " + String.format("%,d", value) + " coins on the Grand Exchange.";
+		}
+		if (MY_ITEMS.matcher(text).find())
+		{
+			String where = text.contains("bank") ? "bank"
+				: text.matches(".*\\b(gear|equipment|wearing|using)\\b.*") ? "equipment" : "inventory";
+			Map<String, Integer> list = toolbox.items(where);
+			if (list == null)
+			{
+				return "Open your bank once so I can see what's inside, then ask me again.";
+			}
+			if (list.isEmpty())
+			{
+				return where.equals("equipment") ? "You're not wearing anything!" : "Your " + where + " is empty.";
+			}
+			List<String> names = new ArrayList<>();
+			for (Map.Entry<String, Integer> i : list.entrySet())
+			{
+				names.add(i.getValue() > 1 ? i.getKey() + " x" + String.format("%,d", i.getValue()) : i.getKey());
+			}
+			long value = toolbox.itemsValue(where);
+			String worth = value > 0 ? " Worth about " + String.format("%,d", value) + " coins." : "";
+			return (where.equals("equipment") ? "You're wearing: " : "In your " + where + ": ") + join(names, 10) + "." + worth;
+		}
+		if (KILL_SUGGESTION.matcher(text).find())
+		{
+			return suggestMonsters(knowledge);
+		}
+		if (TRAIN_SUGGESTION.matcher(text).find())
+		{
+			String lowest = toolbox.lowestSkill();
+			return lowest == null ? null
+				: "Your lowest skill is " + lowest + ". Raising it lifts your total level fastest. Ask me what to kill, or which quests you can do, for other ideas.";
+		}
+		if (BORED.matcher(text).find())
+		{
+			return pick("Bored? Never! ", "Let's find you an adventure. ", "") + toolbox.doableQuests()
+				+ " Or ask me \"what should I kill?\" for a good fight.";
+		}
 		if (DOABLE_QUESTS.matcher(text).find())
 		{
 			String answer = toolbox.doableQuests();
@@ -423,20 +957,36 @@ class SageChat
 			}
 		}
 
-		// "can i do dragon slayer"
 		Matcher canDo = CAN_I_DO.matcher(text);
 		if (canDo.find())
 		{
-			String name = canDo.group(1) != null ? canDo.group(1) : canDo.group(2) != null ? canDo.group(2) : canDo.group(3);
-			SageKnowledge.Match match = knowledge.find(name);
-			if (match.entry != null && "quest".equals(match.entry.k))
+			String name = null;
+			for (int g = 1; g <= canDo.groupCount() && name == null; g++)
 			{
-				lastTopic = match.entry;
-				return toolbox.questReadiness(match.entry);
+				name = canDo.group(g);
+			}
+			SageKnowledge.Match match = knowledge.find(name);
+			SageKnowledge.Entry entry = match.entry;
+			if (entry == null && lastTopic != null && FOLLOW_UP.matcher(name).find())
+			{
+				entry = lastTopic;
+			}
+			if (entry != null && "quest".equals(entry.k))
+			{
+				lastTopic = entry;
+				lastFact = Fact.REQUIREMENTS;
+				return toolbox.questReadiness(entry);
+			}
+			if (entry != null && "monster".equals(entry.k))
+			{
+				lastTopic = entry;
+				lastFact = Fact.COMBAT;
+				String slayer = entry.field("slaylvl");
+				return (slayer != null ? "You need " + slayer + " Slayer for " + entry.t + "." + compareSkill("Slayer", slayer) + " " : "")
+					+ answerFact(entry, Fact.COMBAT);
 			}
 		}
 
-		// "how much is a dragon bone worth"
 		if (PRICE_WORDS.matcher(text).find())
 		{
 			String item = PRICE_FILLER.matcher(text).replaceAll(" ").replaceAll("\\s+", " ").trim();
@@ -456,35 +1006,240 @@ class SageChat
 					item = match.entry.t;
 					lastTopic = match.entry;
 				}
+				else if (match.entry != null)
+				{
+					return null; // a "worth" question about something that isn't an item
+				}
 			}
 			String answer = toolbox.price(item);
-			return answer != null ? answer : "I can't find a price for " + item + ".";
+			return answer != null ? answer : "I can't find a Grand Exchange price for " + item + ".";
 		}
 		return null;
 	}
 
-	/** Lower-cases, rewrites slang and drops filler words. */
-	static String clean(String message)
+	/** Monsters around the player's combat level, free-to-play ones on free worlds. */
+	private String suggestMonsters(SageKnowledge knowledge)
 	{
-		String normalized = SageKnowledge.normalize(message == null ? "" : message);
-		StringBuilder out = new StringBuilder();
-		for (String word : normalized.split(" "))
+		int combat = toolbox.combatLevel();
+		Integer slayer = toolbox.level("Slayer");
+		boolean members = toolbox.membersWorld();
+		List<SageKnowledge.Entry> fits = new ArrayList<>();
+		for (SageKnowledge.Entry e : knowledge.entries())
 		{
-			if (word.isEmpty() || FILLER.contains(word))
+			if (!"monster".equals(e.k) || e.field("spawns") == null)
 			{
 				continue;
 			}
-			// Stretched words: "hellooooo" -> "hello", "whyyyy" -> "why"
-			word = word.replaceAll("(.)\\1{2,}", "$1");
-			String replacement = SLANG.get(word);
-			if (out.length() > 0)
+			Integer level = firstNumber(e.field("combat"));
+			if (level == null || level > combat + 5 || level < Math.max(2, combat - 25))
 			{
-				out.append(' ');
+				continue;
 			}
-			out.append(replacement != null ? replacement : word);
+			Integer need = firstNumber(e.field("slaylvl"));
+			if (need != null && (slayer == null || slayer < need))
+			{
+				continue;
+			}
+			String m = e.field("members");
+			if (!members && (m == null || m.toLowerCase(Locale.ROOT).startsWith("y")))
+			{
+				continue;
+			}
+			fits.add(e);
 		}
-		return out.toString();
+		if (fits.isEmpty())
+		{
+			return "I can't think of a good match for combat level " + combat + " right now. Try a Slayer master for a task!";
+		}
+		Collections.shuffle(fits, random);
+		List<String> names = new ArrayList<>();
+		for (SageKnowledge.Entry e : fits.subList(0, Math.min(4, fits.size())))
+		{
+			names.add(e.t + " (level " + firstNumber(e.field("combat")) + ", " + firstPart(e.field("spawns")) + ")");
+		}
+		lastTopic = fits.get(0);
+		lastFact = Fact.WHERE;
+		return pick("For combat level " + combat + ", try ", "Good fights for you: ", "At level " + combat + ", I'd suggest ")
+			+ join(names, 4) + (members ? "." : ". (Free-to-play only, since you're on a free world.)")
+			+ " Say \"take me to\" one of them and I'll show the way.";
 	}
+
+	// ================================================================ Small talk
+
+	private String smallTalk(String text, SageKnowledge knowledge)
+	{
+		String name = toolbox == null ? null : toolbox.playerName();
+		String you = name != null && random.nextInt(3) == 0 ? ", " + name : "";
+
+		if (text.matches("^(hi|hello|hey|heya|hiya|howdy|greetings|sup|whats up|whats good|yo|hola|ello|oi|wassup|wsg)( there)?( (sage|aldric|sage aldric|wizard|old man|buddy|friend))?$"))
+		{
+			return pick(timeGreeting() + you + "! What would you like to know?", "Greetings, traveller" + you + "!",
+				"Ah, hello again" + you + ". Ask me anything about Gielinor.", "Well met" + you + "! How can I help?");
+		}
+		if (text.matches("^good (morning|afternoon|evening|day)( to you)?$"))
+		{
+			return timeGreeting() + you + "! What brings you to me?";
+		}
+		if (text.matches("^(good night|night|nighty night|goodnight)$"))
+		{
+			return pick("Good night" + you + ". Rest those wrists!", "Sleep well, traveller. Gielinor will wait for you.");
+		}
+		if (text.matches(".*\\b(how are you|how is it going|how you doing|how ya doing|you good|you ok|hows life|how have you been|how do you do)\\b.*"))
+		{
+			return pick("Old, but my scrolls are in order. And you?", "Splendid, thank you! What can I look up for you?",
+				"Never better. A wizard with a good library is a happy wizard.");
+		}
+		if (text.matches(".*\\b(what are you doing|whatcha doing|what you up to|what are you up to)\\b.*"))
+		{
+			return pick("Reading, as always. Nineteen thousand scrolls don't memorise themselves.", "Waiting for your next question!",
+				"Polishing my staff and pondering the Edicts of Guthix.");
+		}
+		if (text.matches(".*\\b(who are you|what is your name|whats your name|your name|introduce yourself)\\b.*"))
+		{
+			return pick("I am Sage Aldric, keeper of the wiki-scrolls. What I have read, I can share.",
+				"Sage Aldric, at your service. Librarian, guide and occasional comedian.");
+		}
+		if (text.matches(".*\\b(are you (real|an ai|a bot|a robot|human|alive|chatgpt|claude|a person)|is this a bot|you a bot)\\b.*"))
+		{
+			return "I'm a helper built into the Sage Mode plugin, not a real person. Offline, I answer from the OSRS Wiki and your own account; I can't think beyond my scrolls.";
+		}
+		if (text.matches(".*\\b(who made you|who created you|who built you|where do you come from|where are you from)\\b.*"))
+		{
+			return "I was conjured by the Sage Mode plugin, with my scrolls copied from the OSRS Wiki (CC BY-NC-SA).";
+		}
+		if (text.matches(".*\\b(how old are you|your age)\\b.*"))
+		{
+			return pick("Older than the Wizards' Tower, younger than Guthix's naps.", "Let's just say I remember when Lumbridge had one cow.");
+		}
+		if (text.matches(".*\\b(where do you live|where is your home|your house)\\b.*"))
+		{
+			return "Wherever you summon me! Though I keep a cosy corner in the Wizards' Tower library.";
+		}
+		if (text.matches(".*\\bfavou?rite (skill|monster|quest|food|colou?r|place|item|spell|boss)\\b.*"))
+		{
+			return pick("Magic, naturally. Though I've a soft spot for a well-cooked lobster.",
+				"Rune Mysteries. It's where it all began for wizards like me.", "Blue. It matches my robes.",
+				"The Wizards' Tower library, of course. Quiet, warm, full of scrolls.");
+		}
+		if (text.matches(".*\\b(do you play|what level are you|your level|whats your combat|can you fight)\\b.*"))
+		{
+			return pick("I gave up questing after the Third Age. Too many stairs.", "Level 99 in Reading, if they ever add the skill.");
+		}
+		if (text.matches(".*\\b(i love you|love you|marry me|will you marry|date me)\\b.*"))
+		{
+			return pick("Flattered! But I'm married to my scrolls.", "My heart belongs to the library, traveller. But I'm glad to help you.");
+		}
+		if (text.matches(".*\\b(tired|sleepy|exhausted|my (hand|hands|wrist|wrists) hurts?|carpal|need a break|burnt out|burned out)\\b.*"))
+		{
+			return pick("Then rest, traveller. Stretch those wrists; the game will still be here.",
+				"Even wizards need breaks. Step away for a few minutes, have some water, and come back fresh.");
+		}
+		if (text.matches(".*\\b(im sad|i am sad|feeling down|bad day|im upset|im stressed|stressed out|im lonely|feel bad)\\b.*"))
+		{
+			return pick("I'm sorry to hear that. Take it easy on yourself; a calm skilling session or a chat with a friend can help.",
+				"That sounds hard. Be kind to yourself today, and if it's weighing on you, talk to someone you trust.");
+		}
+		if (text.matches(".*\\b(im happy|great day|im excited|feeling good|i did it|i got it)\\b.*"))
+		{
+			return pick("Wonderful! That calls for a celebration emote.", "Splendid news! Gz, traveller.");
+		}
+		if (text.matches(".*\\b(weather|is it raining|is it cold|is it sunny)\\b.*"))
+		{
+			return "Always fair in Lumbridge, snowy in the north, and roasting in the Kharidian Desert. Bring waterskins!";
+		}
+		if (text.matches(".*\\b(what time is it|whats the time)\\b.*"))
+		{
+			return "By my candle, it's " + LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a")) + ".";
+		}
+		if (text.matches(".*\\b(what day is it|whats the date|todays date|what is the date)\\b.*"))
+		{
+			return "Today is " + LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy")) + ".";
+		}
+		if (knowledge != null && text.matches(".*\\b(fun fact|random fact|did you know|teach me something|tell me something|surprise me|interesting fact|tell me a fact)\\b.*"))
+		{
+			return randomFact(knowledge);
+		}
+		if (text.matches(".*\\b(joke|make me laugh|something funny|be funny)\\b.*"))
+		{
+			return pick(JOKES);
+		}
+		if (knowledge != null && text.matches(".*\\btell me a (story|tale|legend)\\b.*"))
+		{
+			return "Gather round... " + randomFact(knowledge);
+		}
+		if (text.matches("^(help|commands|what can you do|what do you know|how do (i|you) (use|work)|what can i ask|how does this work|what are you for)$"))
+		{
+			return "Ask me things like: where is Hans? What drops dragon bones? Can I do Dragon Slayer? What should I kill? "
+				+ "How much is a lobster worth? How much xp to 70 cooking? What's in my bank? Or say \"take me to Lumbridge\".";
+		}
+		if (text.matches("^(thanks|thank you|thank u|cheers|appreciate it|much appreciated|thanks a lot|thanks so much)$"))
+		{
+			return pick("You are most welcome. Knowledge shared is knowledge doubled.", "Any time" + you + "!",
+				"Happy to help. Safe travels!", "My pleasure, traveller.");
+		}
+		if (text.matches("^(bye|goodbye|good bye|see you|see ya|later|farewell|peace|im off|im leaving|catch you later)$"))
+		{
+			return pick("Farewell, traveller. Mind the Wilderness.", "Until next time" + you + "!", "Safe travels!");
+		}
+		if (text.matches(".*\\b((you are|youre) (cool|great|awesome|the best|smart|wise|amazing|goated|helpful|funny)|good (bot|wizard|sage|job)|nice one|well done)\\b.*"))
+		{
+			return pick("Flattery! It has been a century since anyone said something kind to me. Thank you.",
+				"You're too kind" + you + ".", "Ha! I'll have that engraved on my staff.");
+		}
+		if (text.matches("^(lol|lmao|lmfao|rofl|xd|ha|haha|hehe|kek|lul)$"))
+		{
+			return pick("Heh. Laughter keeps the beard white and the mind sharp.", "Glad I amuse you!", "Ho ho!");
+		}
+		if (text.matches("^(ok|okay|cool|nice|great|awesome|interesting|good to know|got it|i see|alright|sweet|neat|perfect|noted|true|fair|fair enough|word|bet|say less)$"))
+		{
+			return pick("Anything else you'd like to know?", "Glad to help.", "Indeed.", "What next, traveller?");
+		}
+		if (text.matches("^gz\\b.*"))
+		{
+			return pick("Gz indeed! Every level is a step toward wisdom.", "Gz! Onward to the next one.");
+		}
+		if (text.matches("^sit$"))
+		{
+			return "I have stood for three hundred years. I shall not sit now.";
+		}
+		if (text.matches("^(are you there|you there|anyone there|still there)$"))
+		{
+			return "I'm here, traveller. Ask away.";
+		}
+		if (pendingChoices.isEmpty() && text.matches("^(no|nope|nah)$"))
+		{
+			return pick("Very well.", "As you wish.");
+		}
+		if (pendingChoices.isEmpty() && text.matches("^(yes|yeah|yep|yea|sure)$"))
+		{
+			return pick("Splendid. What would you like to know?", "Then ask away!");
+		}
+		return null;
+	}
+
+	private String timeGreeting()
+	{
+		int hour = LocalTime.now().getHour();
+		return hour < 5 ? "Up late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+	}
+
+	private String randomFact(SageKnowledge knowledge)
+	{
+		List<SageKnowledge.Entry> all = knowledge.entries();
+		for (int tries = 0; tries < 30 && !all.isEmpty(); tries++)
+		{
+			SageKnowledge.Entry e = all.get(random.nextInt(all.size()));
+			if (e.s != null && e.s.length() > 60 && !"item".equals(e.k))
+			{
+				lastTopic = e;
+				lastFact = Fact.SUMMARY;
+				return pick("Did you know? ", "Here's one: ", "A fact from my scrolls: ") + e.s;
+			}
+		}
+		return "My scrolls are shy today. Ask me about something specific!";
+	}
+
+	// ================================================================ Helpers
 
 	/** "You're trash" is aimed at the Sage; "is this item trash?" is a real question. */
 	private static boolean isAimedAtSage(String text)
@@ -492,9 +1247,43 @@ class SageChat
 		return text.split(" ").length <= 3 || text.matches(".*\\b(you|your|youre|sage|aldric|bot|wizard|old man)\\b.*");
 	}
 
-	private String pick(String[] options)
+	private static void appendFact(StringBuilder out, String label, String value)
 	{
-		return options[random.nextInt(options.length)];
+		if (value != null && !value.isEmpty())
+		{
+			if (out.length() > 0)
+			{
+				out.append(' ');
+			}
+			out.append(label).append(": ").append(value);
+			if (!value.matches(".*[.!?]$"))
+			{
+				out.append('.');
+			}
+		}
+	}
+
+	static Integer firstNumber(String text)
+	{
+		if (text == null)
+		{
+			return null;
+		}
+		Matcher m = Pattern.compile("\\d+").matcher(text);
+		return m.find() ? Integer.parseInt(m.group()) : null;
+	}
+
+	private static String firstPart(String list)
+	{
+		int comma = list.indexOf(',');
+		return comma < 0 ? list : list.substring(0, comma);
+	}
+
+	private static String join(List<String> list, int max)
+	{
+		List<String> shown = list.subList(0, Math.min(max, list.size()));
+		String text = String.join(", ", shown);
+		return list.size() > max ? text + " and " + (list.size() - max) + " more" : text;
 	}
 
 	private static String orList(List<String> items)

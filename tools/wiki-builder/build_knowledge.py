@@ -61,6 +61,7 @@ INFOBOX_FIELDS = {
     "infobox location": ["location", "members", "type"],
     "infobox minigame": ["location", "members", "type"],
     "infobox shop": ["location", "owner", "members"],
+    "infobox quest": ["members", "series"],
 }
 QUEST_FIELDS = ["start", "difficulty", "length", "requirements", "items", "recommended", "kills"]
 
@@ -299,6 +300,24 @@ def map_points(template):
     return points
 
 
+def lead_text(code, max_chars=1500):
+    """More of the page's opening section, for the Sage's full-text search."""
+    sections = code.get_sections(include_lead=True, flat=True)
+    if not sections:
+        return None
+    lead = mwparserfromhell.parse(str(sections[0]))
+    for template in lead.filter_templates(recursive=False):
+        try:
+            lead.remove(template)
+        except ValueError:
+            pass
+    paragraphs = [clean(p) for p in str(lead).split("\n\n")]
+    text = " ".join(p for p in paragraphs if len(p) >= 25)
+    if len(text) > max_chars:
+        text = text[:max_chars].rsplit(" ", 1)[0] + "..."
+    return text or None
+
+
 def parse_page(title, text):
     """Returns (fields, summary, drops) for one page."""
     code = mwparserfromhell.parse(text)
@@ -306,6 +325,7 @@ def parse_page(title, text):
     drops = []
     start_points = []   # quest start, preferred
     points = []
+    spawn_areas = []    # names of the areas a monster or NPC appears in
     for template in code.filter_templates():
         name = str(template.name).strip().lower().replace("_", " ")
         if name in INFOBOX_FIELDS:
@@ -316,6 +336,10 @@ def parse_page(title, text):
                         fields[field] = value
         elif name in ("map", "locline"):
             points += map_points(template)
+            if name == "locline" and template.has("location"):
+                area = clean(template.get("location").value)
+                if area and area not in spawn_areas and len(spawn_areas) < 6:
+                    spawn_areas.append(area)
         elif name == "quest details":
             if template.has("startmap"):
                 start_points += [(x, y, 0) for x, y in coords_in(str(template.get("startmap").value))]
@@ -327,11 +351,14 @@ def parse_page(title, text):
             item = param(template, "name")
             if item:
                 drops.append({"item": item, "rarity": param(template, "rarity") or "", "quantity": param(template, "quantity") or ""})
+    if spawn_areas and "location" not in fields:
+        fields["spawns"] = ", ".join(spawn_areas)
+
     unique = []
     for point in start_points + points:
         if point not in unique:
             unique.append(point)
-    return fields, summary(code), drops, [list(p) for p in unique[:MAX_POINTS]]
+    return fields, summary(code), drops, [list(p) for p in unique[:MAX_POINTS]], lead_text(code)
 
 
 # ---------------------------------------------------------------- Build
@@ -357,7 +384,7 @@ def build(kinds, limit, refresh):
         for title, text in wiki.page_texts(titles):
             if title in entries:
                 continue  # already added under an earlier kind (e.g. a quest NPC)
-            fields, lead, drops, points = parse_page(title, text)
+            fields, lead, drops, points, more = parse_page(title, text)
             entry = {"t": title, "k": kind}
             if lead:
                 entry["s"] = lead
@@ -367,6 +394,8 @@ def build(kinds, limit, refresh):
                 entry["_drops"] = drops
             if points:
                 entry["p"] = points
+            if more and lead and len(more) > len(lead) + 40:
+                entry["x"] = more
             entries[title] = entry
 
     # Turn monster drop tables into "dropped by" lists on items

@@ -76,7 +76,8 @@ class AccountTools implements SageChat.Toolbox
 		return levels;
 	}
 
-	int questPoints()
+	@Override
+	public int questPoints()
 	{
 		return client.getVarpValue(VarPlayerID.QP);
 	}
@@ -86,22 +87,25 @@ class AccountTools implements SageChat.Toolbox
 		return quest.getState(client);
 	}
 
-	/** Item name -> quantity for the inventory, worn equipment, or the last-seen bank (null if never opened). */
-	Map<String, Integer> items(String where)
+	/** Item id -> quantity for the inventory, worn equipment, or the last-seen bank (null if never opened). */
+	private Map<Integer, Integer> itemIds(String where)
 	{
-		Map<Integer, Integer> byId;
 		switch (where)
 		{
 			case "equipment":
-				byId = countItems(client.getItemContainer(InventoryID.WORN));
-				break;
+				return countItems(client.getItemContainer(InventoryID.WORN));
 			case "bank":
-				byId = lastSeenBank;
-				break;
+				return lastSeenBank;
 			default:
-				byId = countItems(client.getItemContainer(InventoryID.INV));
-				break;
+				return countItems(client.getItemContainer(InventoryID.INV));
 		}
+	}
+
+	/** Item name -> quantity for the inventory, worn equipment, or the last-seen bank (null if never opened). */
+	@Override
+	public Map<String, Integer> items(String where)
+	{
+		Map<Integer, Integer> byId = itemIds(where);
 		if (byId == null)
 		{
 			return null;
@@ -118,6 +122,87 @@ class AccountTools implements SageChat.Toolbox
 	{
 		Player player = client.getLocalPlayer();
 		return player == null ? null : player.getWorldLocation();
+	}
+
+	@Override
+	public long itemsValue(String where)
+	{
+		Map<Integer, Integer> byId = itemIds(where);
+		if (byId == null)
+		{
+			return -1;
+		}
+		long total = 0;
+		for (Map.Entry<Integer, Integer> e : byId.entrySet())
+		{
+			total += (long) itemManager.getItemPrice(e.getKey()) * e.getValue();
+		}
+		return total;
+	}
+
+	@Override
+	public Integer level(String skillName)
+	{
+		Skill skill = skillByName(skillName);
+		return skill == null ? null : client.getRealSkillLevel(skill);
+	}
+
+	@Override
+	public int combatLevel()
+	{
+		Player player = client.getLocalPlayer();
+		return player == null ? 3 : player.getCombatLevel();
+	}
+
+	@Override
+	public int totalLevel()
+	{
+		return client.getTotalLevel();
+	}
+
+	@Override
+	public String playerName()
+	{
+		Player player = client.getLocalPlayer();
+		return player == null ? null : player.getName();
+	}
+
+	@Override
+	public String whereAmI()
+	{
+		WorldPoint here = location();
+		if (here == null)
+		{
+			return "I can't tell where you are just now.";
+		}
+		String place = nearestPlace();
+		String world = onMembersWorld() ? "a members world" : "a free-to-play world";
+		String coords = " (" + here.getX() + ", " + here.getY() + (here.getPlane() > 0 ? ", floor " + here.getPlane() : "") + ")";
+		return (place != null ? "You're near " + place : "You're somewhere I don't have a name for") + coords
+			+ ", on " + world + ".";
+	}
+
+	@Override
+	public String lowestSkill()
+	{
+		Skill lowest = null;
+		int lowestXp = Integer.MAX_VALUE;
+		for (Skill skill : Skill.values())
+		{
+			int xp = client.getSkillExperience(skill);
+			if (xp < lowestXp)
+			{
+				lowestXp = xp;
+				lowest = skill;
+			}
+		}
+		return lowest == null ? null : lowest.getName() + " (level " + client.getRealSkillLevel(lowest) + ")";
+	}
+
+	@Override
+	public boolean membersWorld()
+	{
+		return onMembersWorld();
 	}
 
 	boolean onMembersWorld()

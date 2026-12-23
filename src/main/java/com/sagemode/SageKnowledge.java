@@ -28,10 +28,24 @@ class SageKnowledge
 		Map<String, String> f;   // infobox / quest fields
 		List<String> d;          // "dropped by" sources, for items
 		List<int[]> p;           // map coordinates: [x, y, plane]
+		String x;                // more of the page's text, for full-text search
 
 		String field(String name)
 		{
 			return f == null ? null : f.get(name);
+		}
+	}
+
+	/** A passage found by full-text search. */
+	static class Passage
+	{
+		final Entry entry;
+		final String text;
+
+		Passage(Entry entry, String text)
+		{
+			this.entry = entry;
+			this.text = text;
 		}
 	}
 
@@ -65,7 +79,10 @@ class SageKnowledge
 	private static final Set<String> INTENT_WORDS = new HashSet<>(Arrays.asList((
 		"start begin started quest miniquest drop dropped obtain source requirement req need needed required "
 			+ "bring item supply location located found kill monster npc info information level guide explain "
-			+ "help where get got go place").split(" ")));
+			+ "help where get got go place member members tradeable tradable trade weight weigh heavy combat "
+			+ "hitpoint health aggressive aggro style examine difficulty difficult hard long length recommended "
+			+ "worth price cost value much strong look description f2p p2p free spawn live tell more detail "
+			+ "lvl cb hp weak weakness about whats").split(" ")));
 
 	private static final Pattern WHERE = Pattern.compile("\\b(where|wheres|location|located|find|found|get to|go to)\\b");
 	private static final Pattern DROPS = Pattern.compile("\\b(drop|drops|dropped|obtain|get|got|source|sources)\\b");
@@ -82,6 +99,7 @@ class SageKnowledge
 	private final Map<String, List<Integer>> tokenIndex = new HashMap<>();  // word -> entries with it in a name
 	private final String source;
 	private final Map<String, Entry> byTitle = new HashMap<>();
+	private final Map<String, int[]> textIndex = new HashMap<>(); // word -> entries whose text contains it
 
 	SageKnowledge(Data data)
 	{
@@ -126,6 +144,185 @@ class SageKnowledge
 			}
 			nameTokenSets.add(sets);
 		}
+		buildTextIndex();
+	}
+
+	/** Indexes every word of each entry's summary and extra text, for full-text search. */
+	private void buildTextIndex()
+	{
+		Map<String, List<Integer>> postings = new HashMap<>();
+		for (int i = 0; i < entries.size(); i++)
+		{
+			Entry e = entries.get(i);
+			String all = (e.s == null ? "" : e.s) + " " + (e.x == null ? "" : e.x);
+			if (all.isBlank())
+			{
+				continue;
+			}
+			for (String token : new HashSet<>(tokens(normalize(all))))
+			{
+				postings.computeIfAbsent(token, k -> new ArrayList<>()).add(i);
+			}
+		}
+		for (Map.Entry<String, List<Integer>> e : postings.entrySet())
+		{
+			List<Integer> list = e.getValue();
+			int[] ids = new int[list.size()];
+			for (int j = 0; j < ids.length; j++)
+			{
+				ids[j] = list.get(j);
+			}
+			textIndex.put(e.getKey(), ids);
+		}
+	}
+
+	/**
+	 * Searches the text of every page for the question's words and returns the best passage,
+	 * or null if nothing matches well. Rare words count for more than common ones.
+	 */
+	Passage searchText(String question)
+	{
+		Set<String> words = new LinkedHashSet<>();
+		for (String t : tokens(normalize(question)))
+		{
+			if (!INTENT_WORDS.contains(t) && t.length() > 2 && textIndex.containsKey(t))
+			{
+				words.add(t);
+			}
+		}
+		if (words.isEmpty())
+		{
+			return null;
+		}
+
+		int total = Math.max(1, entries.size());
+		Map<Integer, Double> score = new HashMap<>();
+		Map<Integer, Integer> hits = new HashMap<>();
+		for (String w : words)
+		{
+			int[] ids = textIndex.get(w);
+			double idf = Math.log(1 + (double) total / ids.length);
+			for (int id : ids)
+			{
+				score.merge(id, idf, Double::sum);
+				hits.merge(id, 1, Integer::sum);
+			}
+		}
+
+		int need = words.size() >= 2 ? 2 : 1;
+		int best = -1;
+		double bestValue = 0;
+		for (Map.Entry<Integer, Double> e : score.entrySet())
+		{
+			int id = e.getKey();
+			if (hits.get(id) < need)
+			{
+				continue;
+			}
+			// a question word in the page's name is a strong sign the page is about it
+			double value = e.getValue() + bonusFor(id, words);
+			if (best < 0 || value > bestValue)
+			{
+				best = id;
+				bestValue = value;
+			}
+		}
+		if (best < 0)
+		{
+			return null;
+		}
+		// With a single word, only answer if it's fairly rare (so "sword" alone doesn't pick a random page)
+		if (need == 1 && textIndex.get(words.iterator().next()).length > 60)
+		{
+			return null;
+		}
+
+		Entry e = entries.get(best);
+		return new Passage(e, bestSentences(e, words));
+	}
+
+	private double bonusFor(int id, Set<String> words)
+	{
+		double bonus = 0;
+		for (String w : words)
+		{
+			for (Set<String> nameSet : nameTokenSets.get(id))
+			{
+				if (nameSet.contains(w))
+				{
+					bonus += 2;
+					break;
+				}
+			}
+		}
+		return bonus;
+	}
+
+	/** The one or two sentences of an entry that contain the most of the question's words. */
+	private static String bestSentences(Entry e, Set<String> words)
+	{
+		// The extra text usually starts with the summary, so don't count it twice
+		String all = e.x != null && e.s != null && e.x.startsWith(e.s) ? e.x
+			: ((e.s == null ? "" : e.s) + " " + (e.x == null ? "" : e.x)).trim();
+		String[] sentences = all.split("(?<=[.!?])\\s+");
+		int bestIndex = 0;
+		int bestCount = -1;
+		for (int i = 0; i < sentences.length; i++)
+		{
+			Set<String> inSentence = new HashSet<>(tokens(normalize(sentences[i])));
+			int count = 0;
+			for (String w : words)
+			{
+				if (inSentence.contains(w))
+				{
+					count++;
+				}
+			}
+			if (count > bestCount)
+			{
+				bestCount = count;
+				bestIndex = i;
+			}
+		}
+		String out = sentences[bestIndex];
+		if (out.length() < 120 && bestIndex + 1 < sentences.length)
+		{
+			out += " " + sentences[bestIndex + 1];
+		}
+		return out;
+	}
+
+	/** The town, dungeon or guild closest to a map point, if one is within about 120 tiles. */
+	String nearestPlace(int[] point)
+	{
+		if (point == null || point.length < 2)
+		{
+			return null;
+		}
+		int plane = point.length > 2 ? point[2] : 0;
+		String best = null;
+		int bestDistance = 120;
+		for (Entry e : entries)
+		{
+			if (!"place".equals(e.k) || e.p == null)
+			{
+				continue;
+			}
+			for (int[] q : e.p)
+			{
+				if ((q.length > 2 ? q[2] : 0) != plane)
+				{
+					continue;
+				}
+				int d = Math.max(Math.abs(q[0] - point[0]), Math.abs(q[1] - point[1]));
+				if (d < bestDistance)
+				{
+					bestDistance = d;
+					best = e.t;
+				}
+			}
+		}
+		return best;
 	}
 
 	/** Looks up an entry by its exact title (case doesn't matter). */
