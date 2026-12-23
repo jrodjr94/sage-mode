@@ -76,6 +76,7 @@ public class SageModePlugin extends Plugin
 	private RuneLiteObject sage;
 	private WorldPoint sageWorld;
 	private boolean spawnPending;
+	private boolean hiddenBySetting; // true while the "Show the wizard NPC" setting is what hid him
 
 	// ---------- Floating button: click to summon and talk ----------
 
@@ -206,6 +207,7 @@ public class SageModePlugin extends Plugin
 		if (event.getGameState() == GameState.LOGIN_SCREEN)
 		{
 			despawn();
+			hiddenBySetting = false;
 			spawnPending = config.spawnOnLogin();
 		}
 		else if (event.getGameState() == GameState.LOGGED_IN && sageWorld != null)
@@ -223,15 +225,25 @@ public class SageModePlugin extends Plugin
 			return;
 		}
 
-		if ("showNpc".equals(event.getKey()) && !config.showNpc())
+		if ("showNpc".equals(event.getKey()))
 		{
-			// Turning the NPC off makes him leave right away
 			clientThread.invoke(() ->
 			{
-				if (sage != null && sage.isActive())
+				if (!config.showNpc())
 				{
-					despawn();
-					chat("Sage Aldric vanishes in a puff of smoke.");
+					// Turning the NPC off makes him leave right away
+					if (sage != null && sage.isActive())
+					{
+						despawn();
+						hiddenBySetting = true;
+						chat("Sage Aldric vanishes in a puff of smoke.");
+					}
+				}
+				else if (hiddenBySetting && client.getGameState() == GameState.LOGGED_IN)
+				{
+					// Turning it back on brings him back if the setting is what hid him
+					hiddenBySetting = false;
+					summon();
 				}
 			});
 		}
@@ -268,6 +280,7 @@ public class SageModePlugin extends Plugin
 
 	private void summonAndTalk()
 	{
+		hiddenBySetting = false;
 		if (client.getGameState() != GameState.LOGGED_IN)
 		{
 			return;
