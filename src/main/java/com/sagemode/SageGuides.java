@@ -137,8 +137,8 @@ final class SageGuides
 	// ================================================================ Answers
 
 	/** "How do I make money?" for this player: what they can do now, plus what to train next. */
-	static String moneyPlan(SageChat.Toolbox toolbox, String combatSuggestion, List<SageKnowledge.Entry> fightPlaces,
-		SageKnowledge knowledge, List<SageKnowledge.Entry> places)
+	static String moneyPlan(SageChat.Toolbox toolbox, String combatSuggestion, java.util.Map<SageKnowledge.Entry, String> fightPlaces,
+		SageKnowledge knowledge, java.util.Map<SageKnowledge.Entry, String> places)
 	{
 		int combat = toolbox.combatLevel();
 		boolean members = toolbox.membersWorld();
@@ -163,7 +163,7 @@ final class SageGuides
 		for (long[] o : order.subList(0, Math.min(3, order.size())))
 		{
 			MoneyMethod m = MONEY[(int) o[0]];
-			addPlace(knowledge, places, m.places);
+			addPlace(knowledge, places, m.places, m.what + " " + m.sells + " " + m.where);
 			String price = o[1] > 0 ? ", about " + String.format("%,d", o[1]) + " gp each" : "";
 			methods.add(m.what + " (" + m.where + price + ")");
 		}
@@ -181,12 +181,9 @@ final class SageGuides
 		if (combat >= 20 && combatSuggestion != null)
 		{
 			out.append(combatSuggestion).append(' ');
-			for (SageKnowledge.Entry fight : fightPlaces)
+			for (java.util.Map.Entry<SageKnowledge.Entry, String> fight : fightPlaces.entrySet())
 			{
-				if (!places.contains(fight))
-				{
-					places.add(fight);
-				}
+				places.putIfAbsent(fight.getKey(), fight.getValue());
 			}
 		}
 		out.append(nextMilestone(toolbox, knowledge, places));
@@ -198,7 +195,7 @@ final class SageGuides
 	}
 
 	/** The next gear milestone, and the training spot for the player's current melee level. */
-	static String nextMilestone(SageChat.Toolbox toolbox, SageKnowledge knowledge, List<SageKnowledge.Entry> places)
+	static String nextMilestone(SageChat.Toolbox toolbox, SageKnowledge knowledge, java.util.Map<SageKnowledge.Entry, String> places)
 	{
 		int attack = levelOf(toolbox, "Attack");
 		int strength = levelOf(toolbox, "Strength");
@@ -212,7 +209,7 @@ final class SageGuides
 				Step step = stepFor(toolbox.membersWorld() ? MELEE_MEMBERS : MELEE_FREE, lowest);
 				if (step != null)
 				{
-					addPlace(knowledge, places, step.places);
+					addPlace(knowledge, places, step.places, step.what + " " + step.where);
 				}
 				return "Next goal: Attack and Defence " + level + " for " + m[1] + " gear (you're at " + attack
 					+ " Attack, " + strength + " Strength, " + defence + " Defence)."
@@ -228,7 +225,7 @@ final class SageGuides
 
 	/** "How do I train fishing?" -> the spot for the player's level, and the next one. Null if unknown skill. */
 	static String trainingPlan(SageChat.Toolbox toolbox, String skillWord, SageKnowledge knowledge,
-		List<SageKnowledge.Entry> places)
+		java.util.Map<SageKnowledge.Entry, String> places)
 	{
 		String skill = normaliseSkill(skillWord);
 		Step[] route;
@@ -297,11 +294,11 @@ final class SageGuides
 		}
 		if (now != null)
 		{
-			addPlace(knowledge, places, now.places);
+			addPlace(knowledge, places, now.places, now.what + " " + now.where);
 		}
 		if (next != null)
 		{
-			addPlace(knowledge, places, next.places);
+			addPlace(knowledge, places, next.places, next.what + " " + next.where);
 		}
 		String name = skill.equals("Combat") ? "combat" : skill;
 		StringBuilder out = new StringBuilder();
@@ -353,7 +350,8 @@ final class SageGuides
 	}
 
 	/** Adds the first of these wiki titles that the Sage can guide to (has map coordinates). */
-	private static void addPlace(SageKnowledge knowledge, List<SageKnowledge.Entry> places, String[] titles)
+	private static void addPlace(SageKnowledge knowledge, java.util.Map<SageKnowledge.Entry, String> places, String[] titles,
+		String description)
 	{
 		if (knowledge == null || places == null)
 		{
@@ -364,10 +362,7 @@ final class SageGuides
 			SageKnowledge.Entry e = knowledge.byTitle(title);
 			if (e != null && e.p != null && !e.p.isEmpty())
 			{
-				if (!places.contains(e))
-				{
-					places.add(e);
-				}
+				places.putIfAbsent(e, description);
 				return;
 			}
 		}

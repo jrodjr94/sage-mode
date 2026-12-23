@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -208,7 +209,16 @@ class SageChat
 			+ "|im here|i am here|i made it|im there)$");
 	private static final Pattern GO_THERE = p(
 		"^(go|go there|lets go|let us go|lead the way|show me|yes take me there|ok take me there|take me|lets do it|on my way)$");
-	private static final Pattern ORDINAL = p("\\b(first|1st|second|2nd|third|3rd|fourth|4th|last)\\b");
+	private static final String[][] NUMBERS = {
+		{"first", "1st", "1", "one", "number one", "top"},
+		{"second", "2nd", "2", "two", "number two"},
+		{"third", "3rd", "3", "three", "number three"},
+		{"fourth", "4th", "4", "four", "number four"},
+	};
+	private static final Pattern CHOICE_VERBS = p(
+		"\\b(lets do|lets go with|lets try|ill do|ill go with|ill take|ill try|i want|i choose|i pick|pick|choose"
+			+ "|go with|do the|try the|option|number|the one with|sounds good|im going with)\\b");
+	private static final Pattern QUESTION_START = p("^(where|what|whats|how|who|why|when|is|are|can|could|does|do|which|tell|should|will)\\b");
 	private static final Pattern REPEAT = p("^(say that again|repeat|repeat that|what did you say|come again|pardon|huh|sorry)$");
 	private static final Pattern MORE = p(
 		"^(tell me more|more|more info|more information|go on|continue|keep going|elaborate|details|more details"
@@ -330,6 +340,8 @@ class SageChat
 	private String pendingQuestion;
 	/** Places the Sage just recommended, in the order he mentioned them ("take me to the second one"). */
 	private List<SageKnowledge.Entry> suggestedPlaces = Collections.emptyList();
+	/** What the Sage said about each suggested place, e.g. "Killing chickens for feathers", for "the feather one". */
+	private List<String> suggestedLabels = Collections.emptyList();
 
 	void setToolbox(Toolbox toolbox)
 	{
@@ -345,6 +357,7 @@ class SageChat
 		pendingChoices = Collections.emptyList();
 		pendingQuestion = null;
 		suggestedPlaces = Collections.emptyList();
+		suggestedLabels = Collections.emptyList();
 	}
 
 	// ================================================================ Entry point
@@ -433,9 +446,21 @@ class SageChat
 		{
 			return Reply.say(pick(INSULT_REPLIES));
 		}
-		if (knowledge != null && (NAVIGATE.matcher(text).find() || GO_THERE.matcher(text).matches()
-			|| (!suggestedPlaces.isEmpty() && pendingChoices.isEmpty()
-				&& text.matches("^(the )?(first|1st|second|2nd|third|3rd|fourth|4th|last)( one| place| spot)?$"))))
+		// Picking one of the places just recommended: "the 2nd one", "chickens", "lets do coal"
+		if (!suggestedPlaces.isEmpty() && pendingChoices.isEmpty() && looksLikeChoice(text))
+		{
+			int index = chooseSuggestion(text);
+			if (index >= 0)
+			{
+				if (index >= suggestedPlaces.size())
+				{
+					return Reply.say("I only suggested " + suggestedPlaces.size() + (suggestedPlaces.size() == 1 ? " place." : " places."));
+				}
+				lastTopic = suggestedPlaces.get(index);
+				return Reply.guideTo(suggestedPlaces.get(index));
+			}
+		}
+		if (knowledge != null && (NAVIGATE.matcher(text).find() || GO_THERE.matcher(text).matches()))
 		{
 			return guide(text, knowledge);
 		}
@@ -825,32 +850,22 @@ class SageChat
 	/** "Take me to Lumbridge", "show me the way" (to the last topic). */
 	private Reply guide(String text, SageKnowledge knowledge)
 	{
-		// "the second one" / "take me there" right after a recommendation
+		// "take me there" / "take me to the chickens" right after a recommendation
 		if (!suggestedPlaces.isEmpty())
 		{
-			Matcher ordinal = ORDINAL.matcher(text);
-			int index = -1;
-			if (ordinal.find())
-			{
-				String o = ordinal.group(1);
-				index = o.startsWith("f") && !o.startsWith("fo") || o.equals("1st") ? 0
-					: o.startsWith("s") || o.equals("2nd") ? 1
-					: o.startsWith("t") || o.equals("3rd") ? 2
-					: o.startsWith("fo") || o.equals("4th") ? 3 : suggestedPlaces.size() - 1;
-			}
-			else if (GO_THERE.matcher(text).matches() || text.matches(".*\\b(there|it|that one|that place)$"))
+			int index = chooseSuggestion(text);
+			if (index < 0 && (GO_THERE.matcher(text).matches() || text.matches(".*\\b(there|it|that one|that place)$")))
 			{
 				index = 0;
 			}
+			if (index >= suggestedPlaces.size())
+			{
+				return Reply.say("I only suggested " + suggestedPlaces.size() + (suggestedPlaces.size() == 1 ? " place." : " places."));
+			}
 			if (index >= 0)
 			{
-				if (index >= suggestedPlaces.size())
-				{
-					return Reply.say("I only suggested " + suggestedPlaces.size() + (suggestedPlaces.size() == 1 ? " place." : " places."));
-				}
-				SageKnowledge.Entry chosen = suggestedPlaces.get(index);
-				lastTopic = chosen;
-				return Reply.guideTo(chosen);
+				lastTopic = suggestedPlaces.get(index);
+				return Reply.guideTo(suggestedPlaces.get(index));
 			}
 		}
 
@@ -999,8 +1014,15 @@ class SageChat
 		if (MONEY_PLAN.matcher(text).find())
 		{
 			String combatMoney = suggestMonsters(knowledge, "for money", true);
-			List<SageKnowledge.Entry> fights = combatMoney == null ? Collections.emptyList() : new ArrayList<>(suggestedPlaces);
-			List<SageKnowledge.Entry> places = new ArrayList<>();
+			Map<SageKnowledge.Entry, String> fights = new LinkedHashMap<>();
+			if (combatMoney != null)
+			{
+				for (int i = 0; i < suggestedPlaces.size(); i++)
+				{
+					fights.put(suggestedPlaces.get(i), i < suggestedLabels.size() ? suggestedLabels.get(i) : "");
+				}
+			}
+			Map<SageKnowledge.Entry, String> places = new LinkedHashMap<>();
 			String plan = SageGuides.moneyPlan(toolbox, combatMoney, fights, knowledge, places);
 			return plan + offerToGuide(places);
 		}
@@ -1022,7 +1044,7 @@ class SageChat
 				Matcher named = SKILL_NAME.matcher(text);
 				skill = named.find() ? named.group(1) : null;
 			}
-			List<SageKnowledge.Entry> places = new ArrayList<>();
+			Map<SageKnowledge.Entry, String> places = new LinkedHashMap<>();
 			String plan = SageGuides.trainingPlan(toolbox, skill, knowledge, places);
 			if (plan != null)
 			{
@@ -1257,7 +1279,13 @@ class SageChat
 		}
 		lastTopic = fits.get(0);
 		lastFact = Fact.WHERE;
-		suggestedPlaces = new ArrayList<>(fits.subList(0, Math.min(compact ? 3 : 4, fits.size())));
+		Map<SageKnowledge.Entry, String> shown = new LinkedHashMap<>();
+		for (SageKnowledge.Entry e : fits.subList(0, Math.min(compact ? 3 : 4, fits.size())))
+		{
+			shown.put(e, e.t + " " + (e.field("spawns") == null ? "" : e.field("spawns")));
+		}
+		suggestedPlaces = new ArrayList<>(shown.keySet());
+		suggestedLabels = new ArrayList<>(shown.values());
 		if (compact)
 		{
 			return "Fights that pay at your level: " + join(names, 3) + ".";
@@ -1283,7 +1311,7 @@ class SageChat
 		}
 		return pick("For combat level " + combat + goal + ", try ", "Good fights for you" + goal + ": ",
 			"At level " + combat + goal + ", I'd suggest ")
-			+ join(names, 4) + "." + notes + offerToGuide(suggestedPlaces);
+			+ join(names, 4) + "." + notes + offerToGuide(shown);
 	}
 
 	/** Expected Grand Exchange value of one kill's drops (rarity x price), from the drop tables we store. */
@@ -1352,10 +1380,12 @@ class SageChat
 		return false;
 	}
 
-	/** Remembers the recommended places and tells the player how to be guided there. */
-	private String offerToGuide(List<SageKnowledge.Entry> places)
+	/** Remembers the recommended places (and what was said about each) and tells the player how to be guided there. */
+	private String offerToGuide(Map<SageKnowledge.Entry, String> labelled)
 	{
+		List<SageKnowledge.Entry> places = new ArrayList<>(labelled.keySet());
 		suggestedPlaces = places;
+		suggestedLabels = new ArrayList<>(labelled.values());
 		if (places.isEmpty())
 		{
 			return "";
@@ -1366,6 +1396,90 @@ class SageChat
 			return " Say \"take me there\" and I'll show you the way to " + places.get(0).t + ".";
 		}
 		return " Say \"take me there\" for " + places.get(0).t + ", or \"the second one\" for " + places.get(1).t + ".";
+	}
+
+	/** A short reply that picks from the list rather than asking something new. */
+	private static boolean looksLikeChoice(String text)
+	{
+		if (GO_THERE.matcher(text).matches() || CHOICE_VERBS.matcher(text).find())
+		{
+			return true;
+		}
+		return text.split(" ").length <= 5 && !QUESTION_START.matcher(text).find() && !PRICE_WORDS.matcher(text).find();
+	}
+
+	/**
+	 * Which suggested place the player means: by position ("2nd", "number 2", "the last one", "the other one")
+	 * or by name and description ("chickens", "the feather one", "hill giants"). -1 if it doesn't pick one.
+	 */
+	private int chooseSuggestion(String text)
+	{
+		String t = " " + text + " ";
+		if (t.matches(".*\\b(last|final|bottom)\\b.*"))
+		{
+			return suggestedPlaces.size() - 1;
+		}
+		if (t.matches(".*\\b(other one|the other|other place|other option)\\b.*") && suggestedPlaces.size() == 2)
+		{
+			return 1;
+		}
+		for (int i = 0; i < NUMBERS.length; i++)
+		{
+			for (String word : NUMBERS[i])
+			{
+				// "one" alone is too common ("that one"), so only count it with "number"/"option" or on its own
+				if (word.equals("one") && !t.matches(".*\\b(number|option|no) one\\b.*") && !text.equals("one"))
+				{
+					continue;
+				}
+				if (t.contains(" " + word + " ") || t.contains(" #" + word + " "))
+				{
+					return i;
+				}
+			}
+		}
+
+		// By name: compare the player's words with each place's name, nicknames and description
+		List<String> words = SageKnowledge.tokens(text);
+		words.removeIf(w -> w.length() < 3 || w.matches("lets|ill|want|choose|pick|option|number|take|there|place|spot|please|sounds|good|go|with|try"));
+		if (words.isEmpty())
+		{
+			return -1;
+		}
+		int best = -1;
+		int bestHits = 0;
+		for (int i = 0; i < suggestedPlaces.size(); i++)
+		{
+			SageKnowledge.Entry e = suggestedPlaces.get(i);
+			StringBuilder about = new StringBuilder(e.t);
+			if (e.a != null)
+			{
+				about.append(' ').append(String.join(" ", e.a));
+			}
+			if (i < suggestedLabels.size())
+			{
+				about.append(' ').append(suggestedLabels.get(i));
+			}
+			List<String> known = SageKnowledge.tokens(SageKnowledge.normalize(about.toString()));
+			int hits = 0;
+			for (String w : words)
+			{
+				for (String k : known)
+				{
+					if (k.equals(w) || SageKnowledge.closeEnough(k, w) || (w.length() >= 4 && k.startsWith(w)))
+					{
+						hits++;
+						break;
+					}
+				}
+			}
+			if (hits > bestHits)
+			{
+				bestHits = hits;
+				best = i;
+			}
+		}
+		return best;
 	}
 
 	// ================================================================ Small talk
