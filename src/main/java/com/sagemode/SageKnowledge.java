@@ -27,6 +27,7 @@ class SageKnowledge
 		String s;                // short summary
 		Map<String, String> f;   // infobox / quest fields
 		List<String> d;          // "dropped by" sources, for items
+		List<int[]> p;           // map coordinates: [x, y, plane]
 
 		String field(String name)
 		{
@@ -80,6 +81,7 @@ class SageKnowledge
 	private final List<List<Set<String>>> nameTokenSets = new ArrayList<>(); // content words of each name
 	private final Map<String, List<Integer>> tokenIndex = new HashMap<>();  // word -> entries with it in a name
 	private final String source;
+	private final Map<String, Entry> byTitle = new HashMap<>();
 
 	SageKnowledge(Data data)
 	{
@@ -90,6 +92,10 @@ class SageKnowledge
 		for (int i = 0; i < entries.size(); i++)
 		{
 			Entry e = entries.get(i);
+			if (e.t != null)
+			{
+				byTitle.putIfAbsent(e.t.toLowerCase(Locale.ROOT), e);
+			}
 			List<String> list = new ArrayList<>();
 			list.add(normalize(e.t));
 			if (e.a != null)
@@ -120,6 +126,12 @@ class SageKnowledge
 			}
 			nameTokenSets.add(sets);
 		}
+	}
+
+	/** Looks up an entry by its exact title (case doesn't matter). */
+	Entry byTitle(String title)
+	{
+		return title == null ? null : byTitle.get(title.toLowerCase(Locale.ROOT));
 	}
 
 	int size()

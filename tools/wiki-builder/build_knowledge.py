@@ -240,11 +240,72 @@ def summary(code, max_chars=320):
     return None
 
 
+COORD_PATTERNS = [
+    re.compile(r"x:\s*(\d{3,5})\s*,\s*y:\s*(\d{3,5})"),         # x:1234,y:4567
+    re.compile(r"(?<![\d:x])(\d{3,5})\s*,\s*(\d{3,5})(?![\d:])"),  # 1234,4567
+    re.compile(r"(?<![\w:])(\d{3,5}):(\d{3,5})(?![\d])"),           # 1234:4567
+]
+MAX_POINTS = 10
+
+
+def valid_point(x, y):
+    """Rough bounds of the game world, to skip numbers that aren't coordinates."""
+    return 1000 <= x <= 4500 and 1000 <= y <= 13500
+
+
+def coords_in(text):
+    """All coordinate pairs written in a piece of map markup, in order."""
+    found = []
+    for pattern in COORD_PATTERNS:
+        for m in pattern.finditer(text):
+            x, y = int(m.group(1)), int(m.group(2))
+            if valid_point(x, y):
+                found.append((m.start(), x, y))
+    found.sort()
+    return [(x, y) for _, x, y in found]
+
+
+def map_points(template):
+    """Coordinates from a {{Map}} or {{LocLine}} template, as (x, y, plane)."""
+    plane = 0
+    map_id = 0
+    for key in ("plane", "mapID", "mapid"):
+        if template.has(key):
+            value = str(template.get(key).value).strip()
+            if re.fullmatch(r"-?\d+", value):
+                if key == "plane":
+                    plane = int(value)
+                else:
+                    map_id = int(value)
+    if map_id not in (0, -1):
+        return []  # instances and special maps can't be walked to
+
+    points = []
+    for p in template.params:
+        if p.showkey:
+            continue  # named options; coordinates are unnamed
+        value = str(p.value)
+        feature_plane = plane
+        m = re.search(r"plane:\s*(\d)", value)
+        if m:
+            feature_plane = int(m.group(1))
+        points += [(x, y, feature_plane) for x, y in coords_in(value)]
+
+    # {{Map|x=...|y=...}} with no unnamed points: use the map's centre
+    if not points and template.has("x") and template.has("y"):
+        x, y = str(template.get("x").value).strip(), str(template.get("y").value).strip()
+        if x.isdigit() and y.isdigit() and valid_point(int(x), int(y)):
+            points.append((int(x), int(y), plane))
+    return points
+
+
 def parse_page(title, text):
     """Returns (fields, summary, drops) for one page."""
     code = mwparserfromhell.parse(text)
     fields = {}
     drops = []
+    start_points = []   # quest start, preferred
+    points = []
     for template in code.filter_templates():
         name = str(template.name).strip().lower().replace("_", " ")
         if name in INFOBOX_FIELDS:
@@ -253,7 +314,11 @@ def parse_page(title, text):
                     value = param(template, field)
                     if value:
                         fields[field] = value
+        elif name in ("map", "locline"):
+            points += map_points(template)
         elif name == "quest details":
+            if template.has("startmap"):
+                start_points += [(x, y, 0) for x, y in coords_in(str(template.get("startmap").value))]
             for field in QUEST_FIELDS:
                 value = list_param(template, field) if field in ("requirements", "items", "recommended", "kills") else param(template, field)
                 if value:
@@ -262,7 +327,11 @@ def parse_page(title, text):
             item = param(template, "name")
             if item:
                 drops.append({"item": item, "rarity": param(template, "rarity") or "", "quantity": param(template, "quantity") or ""})
-    return fields, summary(code), drops
+    unique = []
+    for point in start_points + points:
+        if point not in unique:
+            unique.append(point)
+    return fields, summary(code), drops, [list(p) for p in unique[:MAX_POINTS]]
 
 
 # ---------------------------------------------------------------- Build
@@ -288,7 +357,7 @@ def build(kinds, limit, refresh):
         for title, text in wiki.page_texts(titles):
             if title in entries:
                 continue  # already added under an earlier kind (e.g. a quest NPC)
-            fields, lead, drops = parse_page(title, text)
+            fields, lead, drops, points = parse_page(title, text)
             entry = {"t": title, "k": kind}
             if lead:
                 entry["s"] = lead
@@ -296,6 +365,8 @@ def build(kinds, limit, refresh):
                 entry["f"] = fields
             if drops:
                 entry["_drops"] = drops
+            if points:
+                entry["p"] = points
             entries[title] = entry
 
     # Turn monster drop tables into "dropped by" lists on items

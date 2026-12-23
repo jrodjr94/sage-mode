@@ -45,6 +45,7 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.OverlayMenuClicked;
+import net.runelite.client.events.PluginMessage;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.game.chatbox.ChatboxPanelManager;
 import net.runelite.client.input.KeyManager;
@@ -95,6 +96,7 @@ public class SageModePlugin extends Plugin
 	private volatile SageKnowledge knowledge;
 	private volatile boolean knowledgeLoading;
 	private final SageChat conversation = new SageChat();
+	private SageNavigator navigator;
 
 	private RuneLiteObject sage;
 	private WorldPoint sageWorld;
@@ -158,6 +160,9 @@ public class SageModePlugin extends Plugin
 		keyManager.registerKeyListener(hotkeyListener);
 		spawnPending = config.spawnOnLogin();
 
+		navigator = new SageNavigator(client, eventBus);
+		clientThread.invokeLater(navigator::checkForShortestPath);
+
 		knowledgeLoading = true;
 		executor.submit(this::loadKnowledge); // read the wiki file off the client thread
 
@@ -182,6 +187,7 @@ public class SageModePlugin extends Plugin
 		clientToolbar.removeNavigation(navButton);
 		navButton = null;
 		knowledge = null;
+		clientThread.invoke(() -> navigator.stop());
 		clientThread.invoke(this::despawn);
 	}
 
@@ -245,8 +251,20 @@ public class SageModePlugin extends Plugin
 	}
 
 	@Subscribe
+	public void onPluginMessage(PluginMessage message)
+	{
+		navigator.onPluginMessage(message);
+	}
+
+	@Subscribe
 	public void onGameTick(GameTick tick)
 	{
+		String arrived = navigator.checkArrival();
+		if (arrived != null)
+		{
+			chat(NAME + ": " + arrived);
+		}
+
 		if (spawnPending && client.getLocalPlayer() != null)
 		{
 			spawnPending = false;
@@ -264,10 +282,15 @@ public class SageModePlugin extends Plugin
 		{
 			despawn();
 			conversation.reset();
+			navigator.stop();
 			hiddenBySetting = false;
 			spawnPending = config.spawnOnLogin();
 		}
-		else if (event.getGameState() == GameState.LOGGED_IN && sageWorld != null)
+		else if (event.getGameState() == GameState.LOGGED_IN)
+		{
+			navigator.checkForShortestPath();
+		}
+		if (event.getGameState() == GameState.LOGGED_IN && sageWorld != null)
 		{
 			// The scene reloads when you move to a new area, so re-place him
 			clientThread.invokeLater(this::placeSage);
@@ -674,7 +697,17 @@ public class SageModePlugin extends Plugin
 
 	private void reply(String question)
 	{
-		String answer = conversation.respond(question, knowledge, knowledgeLoading);
+		SageChat.Reply reply = conversation.respond(question, knowledge, knowledgeLoading);
+		String answer = reply.text;
+		if (reply.navigate != null)
+		{
+			answer = navigator.navigate(reply.navigate);
+		}
+		else if (reply.stopNavigation)
+		{
+			String stopped = navigator.stop();
+			answer = stopped != null ? stopped : "I'm not guiding you anywhere right now.";
+		}
 		chat(NAME + ": " + escapeTags(answer));
 	}
 

@@ -7,6 +7,7 @@ A RuneLite plugin featuring **Sage Aldric**, a client-side wizard who answers yo
 - Appearance: a ghostly twin of your character in the full Ghostly set (default), or any NPC's look
 - He only appears on a walkable tile next to you, and only you can see him
 - Right-click his tile to Talk-to, Examine or Dismiss him
+- Say "take me to Lumbridge" and he shows you the way: with the [Shortest Path](https://github.com/Skretzo/shortest-path) plugin installed he hands it the destination for a full route (teleports included), otherwise he places an arrow on your minimap. Say "stop" to clear it.
 
 ## Wiki knowledge
 

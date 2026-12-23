@@ -1,0 +1,206 @@
+package com.sagemode;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.runelite.api.Client;
+import net.runelite.api.Player;
+import net.runelite.api.coords.WorldPoint;
+import net.runelite.client.eventbus.EventBus;
+import net.runelite.client.events.PluginMessage;
+
+/**
+ * Shows the player the way to a place.
+ * <p>
+ * If the Shortest Path plugin is installed, the Sage hands it the destination and it draws the best
+ * route using the player's teleports, items, quests and skills. Otherwise the Sage falls back to the
+ * game's own hint arrow and tells the player roughly how far and in which direction to go.
+ * <p>
+ * Shortest Path's cross-plugin messages: namespace "shortestpath", messages "path", "clear" and
+ * "getTarget" (answered with "currentTarget").
+ */
+class SageNavigator
+{
+	private static final String SHORTEST_PATH = "shortestpath";
+	private static final String PING_ID = "sagemode-ping";
+	private static final int ARRIVED_DISTANCE = 3;
+
+	private final Client client;
+	private final EventBus eventBus;
+
+	private boolean shortestPathAvailable;
+	private WorldPoint destination;
+	private String destinationName;
+	private boolean usingShortestPath;
+
+	SageNavigator(Client client, EventBus eventBus)
+	{
+		this.client = client;
+		this.eventBus = eventBus;
+	}
+
+	/** Asks Shortest Path to say hello, so we know whether it's installed and running. */
+	void checkForShortestPath()
+	{
+		Map<String, Object> data = new HashMap<>();
+		data.put("id", PING_ID);
+		eventBus.post(new PluginMessage(SHORTEST_PATH, "getTarget", data));
+	}
+
+	void onPluginMessage(PluginMessage message)
+	{
+		if (SHORTEST_PATH.equals(message.getNamespace())
+			&& "currentTarget".equals(message.getName())
+			&& message.getData() != null
+			&& PING_ID.equals(message.getData().get("id")))
+		{
+			shortestPathAvailable = true;
+		}
+	}
+
+	boolean isGuiding()
+	{
+		return destination != null;
+	}
+
+	/** Starts guiding to the entry's nearest known spot. Returns what the Sage says. */
+	String navigate(SageKnowledge.Entry entry)
+	{
+		Player player = client.getLocalPlayer();
+		if (player == null)
+		{
+			return "Let me get my bearings first. Ask me again in a moment.";
+		}
+		WorldPoint here = player.getWorldLocation();
+
+		List<WorldPoint> points = new ArrayList<>();
+		for (int[] p : entry.p)
+		{
+			if (p.length >= 2)
+			{
+				points.add(new WorldPoint(p[0], p[1], p.length > 2 ? p[2] : 0));
+			}
+		}
+		if (points.isEmpty())
+		{
+			return "I know of " + entry.t + ", but my scrolls don't say where to find it on the map.";
+		}
+
+		stop(); // replace any earlier guidance
+		WorldPoint nearest = nearest(points, here);
+		destination = nearest;
+		destinationName = entry.t;
+
+		checkForShortestPath();
+		if (shortestPathAvailable)
+		{
+			Map<String, Object> data = new HashMap<>();
+			data.put("target", points); // Shortest Path picks the quickest of these to reach
+			eventBus.post(new PluginMessage(SHORTEST_PATH, "path", data));
+			usingShortestPath = true;
+			String spots = points.size() > 1 ? " (the quickest of the " + points.size() + " spots I know)" : "";
+			return "I've marked the way to " + entry.t + spots + ". Follow the path; say \"stop\" to clear it.";
+		}
+
+		if ((here.getY() > 9000) != (nearest.getY() > 9000))
+		{
+			// Underground and surface coordinates don't line up, so an arrow would point the wrong way
+			destination = null;
+			destinationName = null;
+			return entry.t + (nearest.getY() > 9000 ? " is underground" : " is up on the surface")
+				+ ", and I can't point you straight there. With the Shortest Path plugin installed, "
+				+ "I can draw the whole route.";
+		}
+
+		client.setHintArrow(nearest);
+		usingShortestPath = false;
+		return entry.t + " lies about " + here.distanceTo2D(nearest) + " tiles " + direction(here, nearest)
+			+ floorHint(here, nearest) + ". I've placed an arrow on your minimap. "
+			+ "(With the Shortest Path plugin installed, I can draw the whole route, teleports included.)";
+	}
+
+	/** Stops guiding. Returns what the Sage says, or null if he wasn't guiding. */
+	String stop()
+	{
+		if (destination == null)
+		{
+			return null;
+		}
+		if (usingShortestPath)
+		{
+			eventBus.post(new PluginMessage(SHORTEST_PATH, "clear"));
+		}
+		else
+		{
+			client.clearHintArrow();
+		}
+		String name = destinationName;
+		destination = null;
+		destinationName = null;
+		usingShortestPath = false;
+		return "Very well, I'll stop guiding you to " + name + ".";
+	}
+
+	/** Called every game tick. Returns an arrival message once, or null. */
+	String checkArrival()
+	{
+		Player player = client.getLocalPlayer();
+		if (destination == null || player == null)
+		{
+			return null;
+		}
+		WorldPoint here = player.getWorldLocation();
+		if (here.getPlane() == destination.getPlane() && here.distanceTo2D(destination) <= ARRIVED_DISTANCE)
+		{
+			String name = destinationName;
+			stop();
+			return "You have arrived at " + name + ".";
+		}
+		return null;
+	}
+
+	private static WorldPoint nearest(List<WorldPoint> points, WorldPoint here)
+	{
+		WorldPoint best = points.get(0);
+		int bestDistance = Integer.MAX_VALUE;
+		for (WorldPoint p : points)
+		{
+			int distance = here.distanceTo2D(p) + (p.getPlane() == here.getPlane() ? 0 : 50);
+			if (distance < bestDistance)
+			{
+				best = p;
+				bestDistance = distance;
+			}
+		}
+		return best;
+	}
+
+	/** "to the north-west", using compass directions (north is +y). */
+	static String direction(WorldPoint from, WorldPoint to)
+	{
+		int dx = to.getX() - from.getX();
+		int dy = to.getY() - from.getY();
+		if (dx == 0 && dy == 0)
+		{
+			return "from here";
+		}
+		double angle = Math.toDegrees(Math.atan2(dy, dx)); // 0 = east, 90 = north
+		String[] names = {"east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"};
+		int index = (int) Math.round(((angle + 360) % 360) / 45) % 8;
+		return "to the " + names[index];
+	}
+
+	private static String floorHint(WorldPoint from, WorldPoint to)
+	{
+		if (to.getPlane() > from.getPlane())
+		{
+			return ", upstairs";
+		}
+		if (to.getPlane() < from.getPlane())
+		{
+			return ", downstairs";
+		}
+		return "";
+	}
+}

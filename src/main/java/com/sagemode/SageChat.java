@@ -92,6 +92,42 @@ class SageChat
 		"I've no record of that. Perhaps ask it another way?",
 	};
 
+	/** What the Sage says, and whether he should start or stop guiding the player somewhere. */
+	static class Reply
+	{
+		final String text;                 // null when navigate is set; the plugin words that reply
+		final SageKnowledge.Entry navigate; // show the way here
+		final boolean stopNavigation;
+
+		private Reply(String text, SageKnowledge.Entry navigate, boolean stopNavigation)
+		{
+			this.text = text;
+			this.navigate = navigate;
+			this.stopNavigation = stopNavigation;
+		}
+
+		static Reply say(String text)
+		{
+			return new Reply(text, null, false);
+		}
+
+		static Reply guideTo(SageKnowledge.Entry entry)
+		{
+			return new Reply(null, entry, false);
+		}
+
+		static Reply stopGuiding()
+		{
+			return new Reply(null, null, true);
+		}
+	}
+
+	private static final Pattern NAVIGATE = Pattern.compile(
+		"\\b(take me to|take me|show me the way to|show me the way|show the way|guide me to|guide me|lead me to|lead me"
+			+ "|navigate to|navigate|path to|directions to|how do i get to|how to get to|bring me to|walk me to)\\b");
+	private static final Pattern STOP_NAVIGATION = Pattern.compile(
+		"^(stop|cancel|clear( the)? path|stop guiding|stop navigation|never mind|nevermind|im here|i am here)$");
+
 	private final Random random = new Random();
 
 	private SageKnowledge.Entry lastTopic;               // for "where is it?" follow-ups
@@ -109,7 +145,67 @@ class SageChat
 	/**
 	 * Replies to one message. {@code knowledge} may be null if the wiki file is missing or still loading.
 	 */
-	String respond(String message, SageKnowledge knowledge, boolean knowledgeLoading)
+	Reply respond(String message, SageKnowledge knowledge, boolean knowledgeLoading)
+	{
+		String text = clean(message);
+		if (STOP_NAVIGATION.matcher(text).matches())
+		{
+			return Reply.stopGuiding();
+		}
+		if (knowledge != null && NAVIGATE.matcher(text).find())
+		{
+			return guide(text, knowledge);
+		}
+		return Reply.say(talk(message, knowledge, knowledgeLoading));
+	}
+
+	/** "Take me to Lumbridge", "show me the way" (to the last topic). */
+	private Reply guide(String text, SageKnowledge knowledge)
+	{
+		String place = NAVIGATE.matcher(text).replaceAll(" ").trim();
+		SageKnowledge.Match match = place.isEmpty() ? null : knowledge.find(place);
+		SageKnowledge.Entry target = match == null ? null : match.entry;
+
+		if (target == null && lastTopic != null && (place.isEmpty() || FOLLOW_UP.matcher(place).find()))
+		{
+			target = lastTopic;
+		}
+		if (target == null)
+		{
+			if (match != null && !match.others.isEmpty())
+			{
+				pendingChoices = Collections.emptyList();
+				List<String> titles = new ArrayList<>();
+				for (SageKnowledge.Entry e : match.others)
+				{
+					titles.add(e.t);
+				}
+				return Reply.say("Which place do you mean? Perhaps " + orList(titles) + "?");
+			}
+			return Reply.say("Where to, traveller? Try \"take me to Lumbridge\" or \"show me the way to Hans\".");
+		}
+		lastTopic = target;
+		if ((target.p == null || target.p.isEmpty()) && target.d != null)
+		{
+			// An item: guide to the first monster that drops it and has a known location
+			for (String source : target.d)
+			{
+				String monster = source.replaceAll("\\s*\\(.*\\)$", "");
+				SageKnowledge.Entry dropper = knowledge.byTitle(monster);
+				if (dropper != null && dropper.p != null && !dropper.p.isEmpty())
+				{
+					return Reply.guideTo(dropper);
+				}
+			}
+		}
+		if (target.p == null || target.p.isEmpty())
+		{
+			return Reply.say("I know of " + target.t + ", but my scrolls don't say where to find it on the map.");
+		}
+		return Reply.guideTo(target);
+	}
+
+	private String talk(String message, SageKnowledge knowledge, boolean knowledgeLoading)
 	{
 		String text = clean(message);
 		if (text.isEmpty())
@@ -143,7 +239,7 @@ class SageChat
 		if (HELP.matcher(text).find())
 		{
 			return "Ask me things like: where is Hans? What drops dragon bones? How do I start Dragon Slayer? "
-				+ "What do I need for Cook's Assistant? Tell me about abyssal demons.";
+				+ "Tell me about abyssal demons. Or say \"take me to Lumbridge\" and I'll show you the way.";
 		}
 		if (THANKS.matcher(text).find())
 		{
