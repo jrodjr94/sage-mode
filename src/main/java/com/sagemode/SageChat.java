@@ -391,6 +391,21 @@ class SageChat
 
 	private volatile SageMeaning meaning;
 	private final SageExpert expert = new SageExpert(this);
+	private final SageSkills skills = new SageSkills(this);
+	private final SageEveryday everyday = new SageEveryday(this);
+	private boolean stumped; // the last answer was a guess or an apology
+
+	/** True if the last answer amounted to "I don't know", so it's worth writing down. */
+	boolean wasStumped()
+	{
+		return stumped;
+	}
+
+
+	void setSkills(SageSkills.Sheet sheet)
+	{
+		skills.setSheet(sheet);
+	}
 	private SageKnowledge wiki; // the scrolls in use for the current message
 
 	void setToolbox(Toolbox toolbox)
@@ -429,6 +444,7 @@ class SageChat
 	/** Replies to one message. {@code knowledge} may be null if the wiki file is missing or still loading. */
 	Reply respond(String message, SageKnowledge knowledge, boolean knowledgeLoading)
 	{
+		stumped = false;
 		List<String> parts = splitQuestions(message == null ? "" : message);
 		if (parts.size() <= 1)
 		{
@@ -476,6 +492,7 @@ class SageChat
 		List<String> labels = suggestedLabels;
 		SageKnowledge.Entry topic = lastTopic;
 		Fact fact = lastFact;
+		boolean before = stumped;
 		Reply r = respondOne(message, knowledge, knowledgeLoading);
 		for (int tries = 0; tries < 3 && r.text != null && said.contains(r.text) && !REPEAT.matcher(clean(message)).matches(); tries++)
 		{
@@ -485,6 +502,7 @@ class SageChat
 			suggestedLabels = labels;
 			lastTopic = topic;
 			lastFact = fact;
+			stumped = before;
 			r = respondOne(message, knowledge, knowledgeLoading);
 		}
 		if (r.text != null && said.contains(r.text) && !REPEAT.matcher(clean(message)).matches())
@@ -519,6 +537,66 @@ class SageChat
 		return parts.size() > 3 ? parts.subList(0, 3) : parts;
 	}
 
+	private static final Pattern JOURNEY = p("^(?:how do i |how can i |lets |let us |ill |im going to |i |we |now |mark |mark me |draw |draw me |show me |find me |help me |whats |what is |find |plot |set )*"
+		+ "(?:the |a |my )?(?:best |fastest |quickest |shortest |closest |safest )?(?:(?:way|path|route|road|directions|course) (?:back )?(?:to|from here to)|(?:go|get|head|travel|walk|run|go back|get back|return|bring me|take me|walk me|guide me|lead me) (?:back )?to|visit|reach|take me|bring me) (?:the |a |an |my |some )?(.+)$");
+	private static final Pattern FACILITY = p("^(?:i need |need |wheres |where is |where are |find |find me |show me )?(?:the |a |an |any )?(?:nearest |closest |nearby )?(bank|banks|altar|altars|anvil|anvils|furnace|furnaces|range|ranged|cooking range|spinning wheel|water|well|fountain|sink)(?: near me| nearby| near here| around here)?$");
+
+	/** "I want to go to Falador", "whats the way to the ge", "bank": works out the destination, and starts the path. */
+	private Reply journey(String text, SageKnowledge knowledge)
+	{
+		if (knowledge == null)
+		{
+			return null;
+		}
+		String t = text.replaceAll("^(.*) take me there$", "take me to $1").replaceAll("^show me (?:where |the )(.+?) (?:is|are|live|lives)(?: at)?$", "take me to $1");
+		if (t.matches("(?:i need |need |find |find me |go to |to )?(?:the |a |an )?(?:nearest |closest )?(?:bank|altar|anvil|furnace|bank booth)"))
+		{
+			SageKnowledge.Entry spot = expert.nearestSpot(t.replaceAll(".*\\b(bank|altar|anvil|furnace)\\b.*", "$1"), knowledge, toolbox);
+			if (spot != null)
+			{
+				lastTopic = null;
+				return Reply.guideTo(spot);
+			}
+		}
+		Matcher seek = p("(?:how do i )?(?:find|locate) (?:the |a |an )?(.+)").matcher(t);
+		if (seek.matches() && knowledge.named(seek.group(1), x -> "item".equals(x.k)) == null
+			&& knowledge.named(seek.group(1), x -> ("monster".equals(x.k) || "npc".equals(x.k) || "place".equals(x.k)) && (x.p != null && !x.p.isEmpty() || x.np)) != null)
+		{
+			t = "take me to " + seek.group(1);
+		}
+		Matcher j = JOURNEY.matcher(t);
+		String where = j.matches() ? j.group(1).replaceAll(" (?:from here|now|please|asap|fast|quickly)$", "") : null;
+		where = where != null && where.matches("karamja(?: island)?") ? "musa point" : where;
+		if (where == null || where.matches("(?:kill|beat|fight|train|level|make|get|do|earn|cook|smith|use|defeat|heal|restore|start|finish|unlock|solo)\\b.*|(?:level |lvl )?\\d+.*|there|it|that|bed|sleep|work|him|her|them|one|that one|that place|the .*(?:one|option)|\\d.*"))
+		{
+			return null;
+		}
+		if (FACILITY.matcher(where).matches() || where.matches("(?:nearest|closest) .+"))
+		{
+			SageKnowledge.Entry spot = expert.nearestSpot(where.replaceAll("^(?:nearest|closest) ", ""), knowledge, toolbox);
+			if (spot != null)
+			{
+				lastTopic = null;
+				return Reply.guideTo(spot);
+			}
+		}
+		if (namesSomethingElse("take me to " + where) || suggestedPlaces.isEmpty())
+		{
+			SageKnowledge.Entry e = knowledge.named(where, x -> ("place".equals(x.k) || "monster".equals(x.k) || "npc".equals(x.k) || "shop".equals(x.k)) && (x.p != null && !x.p.isEmpty() || x.np));
+			if (e == null && NAVIGATE.matcher(t).find())
+			{
+				return null; // "take me to X" has its own, more forgiving look-up
+			}
+			if (e == null)
+			{
+				SageKnowledge.Match m = knowledge.find(where);
+				e = m.entry != null && m.entry.p != null && !m.entry.p.isEmpty() && !"item".equals(m.entry.k) ? m.entry : null;
+			}
+			return e == null ? null : guide("take me to " + SageKnowledge.normalize(e.t), knowledge);
+		}
+		return null;
+	}
+
 	private static final Pattern LEVEL_TARGET = p("^(?:whats |what is |the |how do i |how to |how can i )*(?:best |fastest |quickest |cheapest |easiest |good |afk )*(?:way |ways |method |methods |place |spot )?(?:to |for )*(?:get(?: to)?|train|training|level(?: up)?|levelling|leveling|reach|raise)(?: my)?(?: level)?(?: \\d{1,2})? (attack|strength|defence|defense|ranged|magic|prayer|hitpoints|cooking|fishing|mining|smithing|crafting|woodcutting|firemaking|runecraft|runecrafting|agility|thieving|slayer|farming|herblore|fletching|hunter|construction|combat|melee|sailing)$");
 
 	private Reply respondOne(String message, SageKnowledge knowledge, boolean knowledgeLoading)
@@ -534,6 +612,9 @@ class SageChat
 			return Reply.say(pick("Speak up, adventurer! Ask me of places, folk, items, monsters or quests.",
 				"Yes? I'm listening.", "Ask away, traveller."));
 		}
+		String asked = text;
+		text = SagePhrasing.simplify(text.replaceAll("^(?:can you |could you |please )*show me where (?:the |a )?(.+?) (?:is|are|live|lives)(?: at)?$", "take me to $1"));
+		text = SageEveryday.sameAs(text);
 		// Other ways of putting things he already understands
 		text = text.replaceAll("^am i (?:ready|able|good enough|strong enough|high enough) (?:for|to do|to start) ", "can i do ");
 		text = text.replaceAll("^(?:is it worth|should i(?: be)?|is it good to) (?:train|training|level|leveling|levelling) (?:my )?([a-z]+)$", "how do i train $1");
@@ -575,6 +656,11 @@ class SageChat
 				return Reply.guideTo(reachable(suggestedPlaces.get(index)));
 			}
 		}
+		Reply journey = journey(text, knowledge);
+		if (journey != null)
+		{
+			return journey;
+		}
 		if (knowledge != null && (NAVIGATE.matcher(text).find() || GO_THERE.matcher(text).matches()))
 		{
 			return guide(text, knowledge);
@@ -592,6 +678,12 @@ class SageChat
 			return Reply.say(pick(OFF_TOPIC_REPLIES));
 		}
 
+		String set = SageBanter.aboutMe(asked);
+		set = set != null ? set : SageBanter.answer(text);
+		if (set != null)
+		{
+			return Reply.say(set);
+		}
 		String reaction = reaction(text);
 		String smallTalk = reaction != null ? reaction : smallTalk(text, knowledge);
 		if (smallTalk != null)
@@ -627,6 +719,43 @@ class SageChat
 			return Reply.say(knowledgeLoading
 				? pick("One moment, I'm still unrolling my scrolls. Ask me again shortly.", "Patience! My scrolls are still being unpacked.")
 				: "My scrolls are empty! Build the wiki knowledge file to fill them.");
+		}
+
+		// What you own, bosses, stacks, quests done
+		String plain = everyday.answer(text, knowledge, toolbox);
+		if (plain != null)
+		{
+			pendingChoices = Collections.emptyList();
+			suggestedPlaces = Collections.emptyList();
+			String guide = everyday.places.isEmpty() ? "" : offerToGuide(new LinkedHashMap<>(everyday.places));
+			if (everyday.topic != null)
+			{
+				lastTopic = everyday.topic;
+				lastFact = Fact.SUMMARY;
+			}
+			return Reply.say(plain + guide);
+		}
+
+		// Skills, spells and prayers
+		String kit = expert.kit(text, knowledge, toolbox);
+		if (kit != null)
+		{
+			lastTopic = expert.topic;
+			lastFact = Fact.SUMMARY;
+			return Reply.say(kit);
+		}
+		String skilled = skills.answer(text, knowledge, toolbox);
+		if (skilled != null)
+		{
+			pendingChoices = Collections.emptyList();
+			suggestedPlaces = Collections.emptyList();
+			String guide = skills.places.isEmpty() ? "" : offerToGuide(new LinkedHashMap<>(skills.places));
+			if (skills.topic != null)
+			{
+				lastTopic = skills.topic;
+				lastFact = Fact.SUMMARY;
+			}
+			return Reply.say(skilled + guide);
 		}
 
 		// Comparisons, recipes, shops, gear, goals... things that take some working out
@@ -1119,6 +1248,10 @@ class SageChat
 	private Fact factFor(String text, SageKnowledge.Entry e)
 	{
 		Fact fact = detectFact(text);
+		if (!applies(fact, e))
+		{
+			return null; // the page has no such thing, so tell them about it instead
+		}
 		SageMeaning m = meaning;
 		if (fact != null || m == null)
 		{
@@ -1141,10 +1274,62 @@ class SageChat
 		}
 		String familiar = m.familiarWords(words, Collections.emptySet());
 		fact = detectFact(familiar);
-		return fact != null ? fact : m.closestFact(familiar, FACT_SCORE);
+		fact = fact != null ? fact : m.closestFact(familiar, FACT_SCORE);
+		return applies(fact, e) ? fact : null;
+	}
+
+	/** Items don't have a combat level and guilds aren't aggressive, whatever the wording suggests. */
+	private static boolean applies(Fact fact, SageKnowledge.Entry e)
+	{
+		if (fact == null)
+		{
+			return true;
+		}
+		switch (fact)
+		{
+			case COMBAT:
+				return e.field("combat") != null;
+			case HITPOINTS:
+				return e.field("hitpoints") != null;
+			case MEMBERS:
+				return e.field("members") != null;
+			case DIFFICULTY:
+				return e.field("difficulty") != null;
+			case AGGRESSIVE:
+			case STYLE:
+				return "monster".equals(e.k);
+			case ITEMS:
+			case KILLS:
+			case RECOMMENDED:
+				return "quest".equals(e.k);
+			default:
+				return true;
+		}
 	}
 
 	// ================================================================ Looking things up
+
+	/** Only real questions about the world get a quote from a page that merely mentions the words. */
+	private static final Pattern QUOTE_WORTHY = p("^(?:who|whos|what|whats|which|where|when|why|how many|how much|how old|how did|does|did|is there|are there|do)\\b");
+	private static final Pattern PERSONAL = p("\\b(i|im|me|my|mine|we|you|your|youre)\\b");
+
+	/** True if the passage has nearly all of the question's meaningful words, not just one or two. */
+	private boolean covers(SageKnowledge.Passage passage, String text, SageKnowledge knowledge)
+	{
+		List<String> asked = new ArrayList<>(new java.util.LinkedHashSet<>(SageKnowledge.tokens(text)));
+		asked.removeIf(w -> w.length() < 3 || SageKnowledge.STOP_WORDS.contains(w));
+		if (asked.size() < 2)
+		{
+			return false;
+		}
+		Set<String> has = new HashSet<>(SageKnowledge.tokens(SageKnowledge.normalize(passage.entry.t + " " + passage.text)));
+		int hits = 0;
+		for (String w : asked)
+		{
+			hits += has.contains(w) ? 1 : 0;
+		}
+		return hits * 4 >= asked.size() * 3;
+	}
 
 	private String lookUp(String text, SageKnowledge knowledge)
 	{
@@ -1166,6 +1351,7 @@ class SageChat
 		{
 			pendingChoices = match.others;
 			pendingQuestion = text;
+			stumped = true;
 			List<String> titles = new ArrayList<>();
 			for (SageKnowledge.Entry e : match.others)
 			{
@@ -1176,8 +1362,8 @@ class SageChat
 		}
 
 		// Last resort: search the text of every page
-		SageKnowledge.Passage passage = knowledge.searchText(text);
-		if (passage != null)
+		SageKnowledge.Passage passage = QUOTE_WORTHY.matcher(text).find() && !PERSONAL.matcher(text).find() ? knowledge.searchText(text) : null;
+		if (passage != null && covers(passage, text, knowledge))
 		{
 			lastTopic = passage.entry;
 			lastFact = Fact.SUMMARY;
@@ -1191,6 +1377,7 @@ class SageChat
 	/** When nothing matched: say which word threw him, and offer a couple of things he can answer right now. */
 	private String lost(String text, SageKnowledge knowledge)
 	{
+		stumped = true;
 		String odd = null;
 		int rarest = -1;
 		SageMeaning m = meaning;
@@ -1618,6 +1805,7 @@ class SageChat
 
 	private String missing(String what, SageKnowledge.Entry e)
 	{
+		stumped = true;
 		return pick("My scrolls don't say " + what + ". ", "I can't find " + what + " in my scrolls. ") + summaryOf(e);
 	}
 

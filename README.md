@@ -29,6 +29,16 @@ Drop answers leave out members-only monsters and drops when you're on a free wor
 When nothing else fits, he searches the text of every page he knows. He sticks to Gielinor: questions about the real
 world (homework, news, sums) get a polite, in-character "that's beyond my scrolls".
 
+## Teaching him
+
+After each answer in the dialogue box you can pick "Thanks!" or "That's not what I meant." Those questions and answers,
+and any question he couldn't answer, are added to `.runelite/plugin-data/sage-mode/questions.jsonl` on your computer. If you
+say it wasn't what you meant, he asks you to put it another way and notes that too. Your player name is left out, and
+nothing is sent anywhere. Turn it off with "Keep a question log" in the settings.
+
+`tools/question-tests` holds about 2,500 test questions and how to fix a wrong answer. GitHub runs them, and compiles the
+plugin, on every change.
+
 ## Word meanings
 
 To understand phrasings he has no rule for ("which creatures give dragon bones?", "how mighty am I?",

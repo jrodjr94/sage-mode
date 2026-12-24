@@ -1,0 +1,2728 @@
+{
+ "skills": [
+  {
+   "name": "Attack",
+   "aliases": [
+    "attack",
+    "accuracy"
+   ],
+   "verbs": [],
+   "members": false,
+   "does": "Attack makes your melee hits land more often and lets you wield better weapons.",
+   "why": "New weapons at 40, 60 and 70 are the biggest jumps in melee damage.",
+   "start": "Pick up a sword, choose the accurate style in the combat tab, and hit chickens or goblins.",
+   "tools": "Just a melee weapon; use the accurate combat style so the xp goes to Attack.",
+   "boosts": "attack potion; kebab; super attack*; super combat potion*",
+   "pet": "",
+   "outfit": "",
+   "guild": "Warriors' Guild",
+   "tips": [
+    "Get 40 Attack early: a rune scimitar outclasses everything before it.",
+    "Accurate style trains Attack; aggressive trains Strength; defensive trains Defence.",
+    "Keep Attack and Strength within about ten levels of each other."
+   ],
+   "unlocks": [
+    [
+     1,
+     "bronze and iron weapons",
+     false
+    ],
+    [
+     5,
+     "steel weapons",
+     false
+    ],
+    [
+     10,
+     "black weapons",
+     false
+    ],
+    [
+     20,
+     "mithril weapons",
+     false
+    ],
+    [
+     30,
+     "adamant weapons",
+     false
+    ],
+    [
+     40,
+     "rune weapons",
+     false
+    ],
+    [
+     50,
+     "granite maul",
+     true
+    ],
+    [
+     60,
+     "dragon weapons",
+     true
+    ],
+    [
+     70,
+     "abyssal whip",
+     true
+    ],
+    [
+     75,
+     "godswords",
+     true
+    ],
+    [
+     80,
+     "scythe of vitur",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Strength",
+   "aliases": [
+    "strength"
+   ],
+   "verbs": [],
+   "members": false,
+   "does": "Strength raises your melee max hit.",
+   "why": "More Strength means bigger hits, which speeds up every other melee fight you have.",
+   "start": "Use the aggressive style on easy monsters like cows, and the xp goes to Strength.",
+   "tools": "Any melee weapon with an aggressive style. A strength amulet and strength potions help a lot.",
+   "boosts": "strength potion; super strength*; super combat potion*",
+   "pet": "",
+   "outfit": "",
+   "guild": "Warriors' Guild",
+   "tips": [
+    "Set your weapon to the aggressive style, or you'll train the wrong stat.",
+    "Wear an amulet of strength; it's the cheapest damage boost going.",
+    "A sip of strength potion every few minutes speeds things up.",
+    "Strength pays off sooner than Defence, so put it first."
+   ],
+   "unlocks": [
+    [
+     1,
+     "aggressive combat style",
+     false
+    ],
+    [
+     50,
+     "granite maul",
+     true
+    ],
+    [
+     60,
+     "obsidian maul",
+     true
+    ],
+    [
+     70,
+     "Dharok's greataxe",
+     true
+    ],
+    [
+     75,
+     "elder maul",
+     true
+    ],
+    [
+     99,
+     "strength cape",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Defence",
+   "aliases": [
+    "defence"
+   ],
+   "verbs": [],
+   "members": false,
+   "does": "Defence makes monsters miss you more often and lets you wear better armour.",
+   "why": "40 Defence opens rune armour, and later levels save you a fortune in food.",
+   "start": "Fight with the defensive (block) style, or use longrange or defensive casting.",
+   "tools": "A melee weapon on the defensive style and the best armour you can wear.",
+   "boosts": "defence potion; kebab; super defence*",
+   "pet": "",
+   "outfit": "",
+   "guild": "",
+   "tips": [
+    "40 is the big milestone: rune armour and green dragonhide bodies.",
+    "Train it with Ranged (longrange) or Magic (defensive casting) if you'd rather fight from afar."
+   ],
+   "unlocks": [
+    [
+     1,
+     "bronze and iron armour",
+     false
+    ],
+    [
+     5,
+     "steel armour",
+     false
+    ],
+    [
+     10,
+     "black armour",
+     false
+    ],
+    [
+     20,
+     "mithril armour",
+     false
+    ],
+    [
+     30,
+     "adamant armour",
+     false
+    ],
+    [
+     40,
+     "rune armour and green d'hide bodies",
+     false
+    ],
+    [
+     50,
+     "granite armour",
+     true
+    ],
+    [
+     60,
+     "dragon armour",
+     true
+    ],
+    [
+     70,
+     "Barrows armour",
+     true
+    ],
+    [
+     75,
+     "justiciar armour",
+     true
+    ],
+    [
+     80,
+     "Torva armour",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Hitpoints",
+   "aliases": [
+    "hitpoints",
+    "health"
+   ],
+   "verbs": [],
+   "members": false,
+   "does": "Hitpoints is how much damage you can take before you fall.",
+   "why": "More hitpoints means tougher bosses and fewer bites of food.",
+   "start": "You don't train it directly: it rises as you deal damage with any combat style.",
+   "tools": "Nothing special; any combat trains it.",
+   "boosts": "anglerfish*; Saradomin brew*; Guthix rest*",
+   "pet": "",
+   "outfit": "",
+   "guild": "",
+   "tips": [
+    "Every point of damage you deal gives Hitpoints xp, about a third of what your main combat skill gets.",
+    "If you're training any combat skill, Hitpoints comes along for free."
+   ],
+   "unlocks": [
+    [
+     10,
+     "where everyone starts",
+     false
+    ],
+    [
+     99,
+     "hitpoints cape",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Ranged",
+   "aliases": [
+    "ranged",
+    "range",
+    "ranging",
+    "archery"
+   ],
+   "verbs": [
+    "shoot"
+   ],
+   "members": false,
+   "does": "Ranged lets you fight from a distance with bows, crossbows and thrown weapons.",
+   "why": "It hits things that can't hit back, which makes many fights far safer.",
+   "start": "Buy a shortbow and bronze arrows and shoot chickens or cows.",
+   "tools": "A bow, arrows and leather or dragonhide armour. Pick up your arrows as you go.",
+   "boosts": "ranging potion*; bastion potion*",
+   "pet": "",
+   "outfit": "",
+   "guild": "Ranging Guild",
+   "tips": [
+    "Use the rapid style for the quickest xp.",
+    "Safespot giants from behind a rock or corner and you'll hardly need food.",
+    "Longrange shares the xp with Defence."
+   ],
+   "unlocks": [
+    [
+     1,
+     "shortbow",
+     false
+    ],
+    [
+     5,
+     "oak bows",
+     false
+    ],
+    [
+     20,
+     "willow bows",
+     false
+    ],
+    [
+     30,
+     "maple bows",
+     false
+    ],
+    [
+     40,
+     "green d'hide",
+     false
+    ],
+    [
+     40,
+     "yew bows",
+     true
+    ],
+    [
+     50,
+     "magic bows and blue d'hide",
+     true
+    ],
+    [
+     60,
+     "red d'hide",
+     true
+    ],
+    [
+     61,
+     "rune crossbow",
+     true
+    ],
+    [
+     64,
+     "dragon crossbow",
+     true
+    ],
+    [
+     70,
+     "black d'hide and armadyl crossbow",
+     true
+    ],
+    [
+     75,
+     "toxic blowpipe",
+     true
+    ],
+    [
+     85,
+     "twisted bow",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Prayer",
+   "aliases": [
+    "prayer",
+    "praying"
+   ],
+   "verbs": [
+    "pray",
+    "bury"
+   ],
+   "members": false,
+   "does": "Prayer gives you boosts and protection in combat, for prayer points.",
+   "why": "Protection prayers at 37, 40 and 43 make hard monsters manageable.",
+   "start": "Bury the bones from anything you kill.",
+   "tools": "Bones. Bigger bones give more xp, and members can use altars for much more.",
+   "boosts": "prayer cape*; prayer potions restore points*",
+   "pet": "",
+   "outfit": "zealot's robes*",
+   "guild": "",
+   "tips": [
+    "Bury every big bone from giants; it adds up.",
+    "43 Prayer is the level to aim for: Protect from Melee.",
+    "Members get far more xp per bone from a gilded altar or the ectofuntus.",
+    "Recharge your points at any altar for free."
+   ],
+   "unlocks": [
+    [
+     1,
+     "Thick Skin",
+     false
+    ],
+    [
+     4,
+     "Burst of Strength",
+     false
+    ],
+    [
+     7,
+     "Clarity of Thought",
+     false
+    ],
+    [
+     8,
+     "Sharp Eye",
+     false
+    ],
+    [
+     9,
+     "Mystic Will",
+     false
+    ],
+    [
+     10,
+     "Rock Skin",
+     false
+    ],
+    [
+     13,
+     "Superhuman Strength",
+     false
+    ],
+    [
+     16,
+     "Improved Reflexes",
+     false
+    ],
+    [
+     19,
+     "Rapid Restore",
+     false
+    ],
+    [
+     22,
+     "Rapid Heal",
+     false
+    ],
+    [
+     25,
+     "Protect Item",
+     false
+    ],
+    [
+     26,
+     "Hawk Eye",
+     false
+    ],
+    [
+     27,
+     "Mystic Lore",
+     false
+    ],
+    [
+     28,
+     "Steel Skin",
+     false
+    ],
+    [
+     31,
+     "Ultimate Strength",
+     false
+    ],
+    [
+     34,
+     "Incredible Reflexes",
+     false
+    ],
+    [
+     37,
+     "Protect from Magic",
+     false
+    ],
+    [
+     40,
+     "Protect from Missiles",
+     false
+    ],
+    [
+     43,
+     "Protect from Melee",
+     false
+    ],
+    [
+     44,
+     "Eagle Eye",
+     false
+    ],
+    [
+     45,
+     "Mystic Might",
+     false
+    ],
+    [
+     46,
+     "Retribution",
+     true
+    ],
+    [
+     49,
+     "Redemption",
+     true
+    ],
+    [
+     52,
+     "Smite",
+     true
+    ],
+    [
+     55,
+     "Preserve",
+     true
+    ],
+    [
+     60,
+     "Chivalry",
+     true
+    ],
+    [
+     70,
+     "Piety",
+     true
+    ],
+    [
+     74,
+     "Rigour",
+     true
+    ],
+    [
+     77,
+     "Augury",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Magic",
+   "aliases": [
+    "magic",
+    "mage",
+    "maging"
+   ],
+   "verbs": [
+    "cast"
+   ],
+   "members": false,
+   "does": "Magic covers combat spells, teleports, alchemy and enchanting.",
+   "why": "Teleports save hours of walking, and High Alchemy turns loot into gold.",
+   "start": "Do Rune Mysteries or buy air and mind runes, then cast Wind Strike on chickens.",
+   "tools": "Runes and a staff. An elemental staff saves you one type of rune.",
+   "boosts": "wizard's mind bomb; magic potion*; imbued heart*",
+   "pet": "",
+   "outfit": "",
+   "guild": "Wizards' Guild",
+   "tips": [
+    "Cast High Alchemy while you walk around: xp and gold together.",
+    "An elemental staff gives unlimited runes of its type.",
+    "Teleporting back and forth is slow on clicks but steady xp.",
+    "Set your best spell to autocast with a staff."
+   ],
+   "unlocks": [
+    [
+     1,
+     "Wind Strike",
+     false
+    ],
+    [
+     5,
+     "Water Strike",
+     false
+    ],
+    [
+     9,
+     "Earth Strike",
+     false
+    ],
+    [
+     13,
+     "Fire Strike",
+     false
+    ],
+    [
+     17,
+     "Wind Bolt",
+     false
+    ],
+    [
+     21,
+     "Low Level Alchemy",
+     false
+    ],
+    [
+     25,
+     "Varrock Teleport",
+     false
+    ],
+    [
+     31,
+     "Lumbridge Teleport",
+     false
+    ],
+    [
+     35,
+     "Fire Bolt",
+     false
+    ],
+    [
+     37,
+     "Falador Teleport",
+     false
+    ],
+    [
+     41,
+     "Wind Blast",
+     false
+    ],
+    [
+     43,
+     "Superheat Item",
+     false
+    ],
+    [
+     45,
+     "Camelot Teleport",
+     true
+    ],
+    [
+     51,
+     "Ardougne Teleport",
+     true
+    ],
+    [
+     55,
+     "High Level Alchemy",
+     false
+    ],
+    [
+     59,
+     "Fire Blast",
+     false
+    ],
+    [
+     62,
+     "Wind Wave",
+     true
+    ],
+    [
+     75,
+     "Fire Wave",
+     true
+    ],
+    [
+     95,
+     "Fire Surge",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Runecraft",
+   "aliases": [
+    "runecraft",
+    "runecrafting"
+   ],
+   "verbs": [
+    "runecraft"
+   ],
+   "members": false,
+   "does": "Runecraft turns rune essence into runes at altars.",
+   "why": "At higher levels each essence makes several runes, and that's good money.",
+   "start": "Finish Rune Mysteries, then take essence and an air talisman or tiara to the air altar.",
+   "tools": "Rune essence and the talisman or tiara for the altar.",
+   "boosts": "spicy stew*",
+   "pet": "Rift guardian",
+   "outfit": "raiments of the Eye*",
+   "guild": "",
+   "tips": [
+    "It's slow, so treat it as a background goal.",
+    "A tiara keeps an inventory slot free compared to a talisman.",
+    "Members have Guardians of the Rift, a minigame most people prefer to plain running."
+   ],
+   "unlocks": [
+    [
+     1,
+     "air runes",
+     false
+    ],
+    [
+     2,
+     "mind runes",
+     false
+    ],
+    [
+     5,
+     "water runes",
+     false
+    ],
+    [
+     9,
+     "earth runes",
+     false
+    ],
+    [
+     14,
+     "fire runes",
+     false
+    ],
+    [
+     20,
+     "body runes",
+     false
+    ],
+    [
+     27,
+     "cosmic runes",
+     true
+    ],
+    [
+     35,
+     "chaos runes",
+     true
+    ],
+    [
+     40,
+     "astral runes",
+     true
+    ],
+    [
+     44,
+     "nature runes",
+     true
+    ],
+    [
+     54,
+     "law runes",
+     true
+    ],
+    [
+     65,
+     "death runes",
+     true
+    ],
+    [
+     77,
+     "blood runes",
+     true
+    ],
+    [
+     90,
+     "soul runes",
+     true
+    ],
+    [
+     95,
+     "wrath runes",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Construction",
+   "aliases": [
+    "construction",
+    "building"
+   ],
+   "verbs": [
+    "build",
+    "construct"
+   ],
+   "members": true,
+   "does": "Construction lets you build and furnish your own house.",
+   "why": "A good house has a portal chamber, a healing pool and an altar.",
+   "start": "Buy a house from an estate agent for 1,000 coins, then build with planks and nails.",
+   "tools": "Hammer, saw, planks and nails.",
+   "boosts": "tea from your own house; crystal saw",
+   "pet": "",
+   "outfit": "carpenter's outfit",
+   "guild": "",
+   "tips": [
+    "It's one of the most expensive skills, so save up planks.",
+    "Mahogany Homes is slower but much cheaper per xp."
+   ],
+   "unlocks": [
+    [
+     1,
+     "crude wooden chair",
+     true
+    ],
+    [
+     33,
+     "oak larder",
+     true
+    ],
+    [
+     47,
+     "mounted amulet of glory",
+     true
+    ],
+    [
+     50,
+     "portal chamber",
+     true
+    ],
+    [
+     52,
+     "mahogany table",
+     true
+    ],
+    [
+     65,
+     "restoration pool",
+     true
+    ],
+    [
+     74,
+     "oak dungeon door",
+     true
+    ],
+    [
+     75,
+     "gilded altar",
+     true
+    ],
+    [
+     90,
+     "ornate rejuvenation pool",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Agility",
+   "aliases": [
+    "agility"
+   ],
+   "verbs": [
+    "run"
+   ],
+   "members": true,
+   "does": "Agility restores your run energy faster and opens shortcuts.",
+   "why": "You move everywhere quicker, for the rest of your account's life.",
+   "start": "Start on the Draynor Village or Gnome Stronghold course.",
+   "tools": "Nothing but light clothes. Weight slows your energy, so travel light.",
+   "boosts": "agility potion; summer pie",
+   "pet": "Giant squirrel",
+   "outfit": "graceful outfit",
+   "guild": "",
+   "tips": [
+    "Rooftop courses drop marks of grace; spend them on the graceful outfit.",
+    "Move up a course as soon as you can stop falling off it."
+   ],
+   "unlocks": [
+    [
+     1,
+     "Draynor Village and Gnome Stronghold courses",
+     true
+    ],
+    [
+     20,
+     "Al Kharid rooftop",
+     true
+    ],
+    [
+     30,
+     "Varrock rooftop",
+     true
+    ],
+    [
+     35,
+     "Barbarian Outpost course",
+     true
+    ],
+    [
+     40,
+     "Canifis rooftop",
+     true
+    ],
+    [
+     48,
+     "Ape Atoll course",
+     true
+    ],
+    [
+     50,
+     "Falador rooftop",
+     true
+    ],
+    [
+     52,
+     "Wilderness course and Hallowed Sepulchre",
+     true
+    ],
+    [
+     60,
+     "Seers' Village rooftop",
+     true
+    ],
+    [
+     70,
+     "Pollnivneach rooftop",
+     true
+    ],
+    [
+     75,
+     "Prifddinas course",
+     true
+    ],
+    [
+     80,
+     "Rellekka rooftop",
+     true
+    ],
+    [
+     90,
+     "Ardougne rooftop",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Herblore",
+   "aliases": [
+    "herblore",
+    "herblaw",
+    "potions"
+   ],
+   "verbs": [
+    "brew",
+    "mix",
+    "clean"
+   ],
+   "members": true,
+   "does": "Herblore makes potions from herbs.",
+   "why": "Your own potions save money, and many bosses expect them.",
+   "start": "Finish Druidic Ritual in Taverley to unlock it.",
+   "tools": "A pestle and mortar, vials of water, herbs and second ingredients.",
+   "boosts": "greenman's ale; botanical pie; spicy stew",
+   "pet": "",
+   "outfit": "",
+   "guild": "",
+   "tips": [
+    "Clean herbs from monsters and farming runs instead of buying.",
+    "Buying unfinished potions saves a lot of clicks."
+   ],
+   "unlocks": [
+    [
+     3,
+     "attack potion",
+     true
+    ],
+    [
+     5,
+     "antipoison",
+     true
+    ],
+    [
+     12,
+     "strength potion",
+     true
+    ],
+    [
+     22,
+     "restore potion",
+     true
+    ],
+    [
+     26,
+     "energy potion",
+     true
+    ],
+    [
+     30,
+     "defence potion",
+     true
+    ],
+    [
+     34,
+     "agility potion",
+     true
+    ],
+    [
+     38,
+     "prayer potion",
+     true
+    ],
+    [
+     45,
+     "super attack",
+     true
+    ],
+    [
+     52,
+     "super energy",
+     true
+    ],
+    [
+     55,
+     "super strength",
+     true
+    ],
+    [
+     63,
+     "super restore",
+     true
+    ],
+    [
+     66,
+     "super defence",
+     true
+    ],
+    [
+     69,
+     "antifire potion",
+     true
+    ],
+    [
+     72,
+     "ranging potion",
+     true
+    ],
+    [
+     76,
+     "magic potion",
+     true
+    ],
+    [
+     77,
+     "stamina potion",
+     true
+    ],
+    [
+     81,
+     "Saradomin brew",
+     true
+    ],
+    [
+     90,
+     "super combat potion",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Thieving",
+   "aliases": [
+    "thieving",
+    "stealing",
+    "pickpocketing"
+   ],
+   "verbs": [
+    "steal",
+    "pickpocket",
+    "thieve"
+   ],
+   "members": true,
+   "does": "Thieving is pickpocketing, stealing from stalls and cracking chests.",
+   "why": "It's quick xp early on, and master farmers give valuable seeds.",
+   "start": "Pickpocket men and women in Lumbridge, then move to the cake stall in Ardougne.",
+   "tools": "Nothing, though gloves of silence and a dodgy necklace help. Bring food for when you're caught.",
+   "boosts": "bandit's brew; spicy stew",
+   "pet": "Rocky",
+   "outfit": "rogue equipment",
+   "guild": "",
+   "tips": [
+    "Stand where the guards can't see you at the Ardougne cake stall.",
+    "A dodgy necklace gives a chance to avoid being stunned."
+   ],
+   "unlocks": [
+    [
+     1,
+     "men and women",
+     true
+    ],
+    [
+     5,
+     "bakery stalls",
+     true
+    ],
+    [
+     10,
+     "farmers",
+     true
+    ],
+    [
+     20,
+     "silk stalls",
+     true
+    ],
+    [
+     25,
+     "warriors and fruit stalls",
+     true
+    ],
+    [
+     32,
+     "rogues",
+     true
+    ],
+    [
+     38,
+     "master farmers",
+     true
+    ],
+    [
+     40,
+     "guards",
+     true
+    ],
+    [
+     50,
+     "silver stalls",
+     true
+    ],
+    [
+     53,
+     "desert bandits",
+     true
+    ],
+    [
+     55,
+     "knights of Ardougne",
+     true
+    ],
+    [
+     65,
+     "Menaphite thugs",
+     true
+    ],
+    [
+     70,
+     "paladins",
+     true
+    ],
+    [
+     75,
+     "gnomes and gem stalls",
+     true
+    ],
+    [
+     80,
+     "heroes",
+     true
+    ],
+    [
+     85,
+     "elves",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Crafting",
+   "aliases": [
+    "crafting"
+   ],
+   "verbs": [
+    "craft"
+   ],
+   "members": false,
+   "does": "Crafting makes leather armour, jewellery, pottery and glass.",
+   "why": "It's needed for jewellery, and a lot of quests ask for it.",
+   "start": "Tan cowhides at Al Kharid and sew leather gloves with a needle and thread.",
+   "tools": "Needle and thread for leather, a mould and furnace for jewellery, a chisel for gems.",
+   "boosts": "mushroom pie*; spicy stew*",
+   "pet": "",
+   "outfit": "",
+   "guild": "Crafting Guild",
+   "tips": [
+    "Kill cows, tan the hides and sew: free materials from start to finish.",
+    "Gold jewellery with gems is good xp on free worlds."
+   ],
+   "unlocks": [
+    [
+     1,
+     "leather gloves",
+     false
+    ],
+    [
+     5,
+     "gold rings",
+     false
+    ],
+    [
+     6,
+     "gold necklaces",
+     false
+    ],
+    [
+     7,
+     "leather boots",
+     false
+    ],
+    [
+     8,
+     "gold amulets",
+     false
+    ],
+    [
+     14,
+     "leather bodies",
+     false
+    ],
+    [
+     20,
+     "sapphires",
+     false
+    ],
+    [
+     27,
+     "emeralds",
+     false
+    ],
+    [
+     28,
+     "hardleather bodies",
+     false
+    ],
+    [
+     34,
+     "rubies",
+     false
+    ],
+    [
+     43,
+     "diamonds",
+     false
+    ],
+    [
+     55,
+     "dragonstones",
+     true
+    ],
+    [
+     63,
+     "green d'hide bodies",
+     true
+    ],
+    [
+     71,
+     "blue d'hide bodies",
+     true
+    ],
+    [
+     77,
+     "red d'hide bodies",
+     true
+    ],
+    [
+     84,
+     "black d'hide bodies",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Fletching",
+   "aliases": [
+    "fletching"
+   ],
+   "verbs": [
+    "fletch"
+   ],
+   "members": true,
+   "does": "Fletching makes bows, arrows, bolts and darts.",
+   "why": "It's fast, easy to do while waiting on other things, and close to free.",
+   "start": "Use a knife on logs to make arrow shafts, then shortbows.",
+   "tools": "A knife and logs; bow strings to finish bows; feathers and tips for ammo.",
+   "boosts": "dragonfruit pie; spicy stew",
+   "pet": "",
+   "outfit": "",
+   "guild": "",
+   "tips": [
+    "You can fletch while running or waiting for a boss.",
+    "Cutting bows without stringing them is cheap; stringing is a separate, easy afk job."
+   ],
+   "unlocks": [
+    [
+     1,
+     "arrow shafts",
+     true
+    ],
+    [
+     5,
+     "shortbow",
+     true
+    ],
+    [
+     10,
+     "longbow",
+     true
+    ],
+    [
+     20,
+     "oak shortbow",
+     true
+    ],
+    [
+     25,
+     "oak longbow",
+     true
+    ],
+    [
+     35,
+     "willow shortbow",
+     true
+    ],
+    [
+     40,
+     "willow longbow",
+     true
+    ],
+    [
+     50,
+     "maple shortbow",
+     true
+    ],
+    [
+     52,
+     "broad arrows and mithril darts",
+     true
+    ],
+    [
+     55,
+     "maple longbow",
+     true
+    ],
+    [
+     65,
+     "yew shortbow",
+     true
+    ],
+    [
+     70,
+     "yew longbow",
+     true
+    ],
+    [
+     80,
+     "magic shortbow",
+     true
+    ],
+    [
+     85,
+     "magic longbow",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Slayer",
+   "aliases": [
+    "slayer"
+   ],
+   "verbs": [],
+   "members": true,
+   "does": "Slayer gives you tasks to kill certain monsters, some of which only slayers can fight.",
+   "why": "It trains combat while bringing in some of the best drops in the game.",
+   "start": "Get a task from Turael in Burthorpe, or Spria in Draynor.",
+   "tools": "Your combat gear, plus whatever special item the monster needs, like earmuffs or a mirror shield.",
+   "boosts": "wild pie; spicy stew",
+   "pet": "",
+   "outfit": "",
+   "guild": "",
+   "tips": [
+    "Use the best master your combat level allows for more points.",
+    "Block or skip tasks you hate once you have points.",
+    "A slayer helmet is worth saving up for."
+   ],
+   "unlocks": [
+    [
+     5,
+     "crawling hands",
+     true
+    ],
+    [
+     15,
+     "banshees",
+     true
+    ],
+    [
+     20,
+     "rockslugs",
+     true
+    ],
+    [
+     25,
+     "cockatrices",
+     true
+    ],
+    [
+     30,
+     "pyrefiends",
+     true
+    ],
+    [
+     40,
+     "basilisks",
+     true
+    ],
+    [
+     45,
+     "infernal mages",
+     true
+    ],
+    [
+     50,
+     "bloodvelds",
+     true
+    ],
+    [
+     52,
+     "jellies",
+     true
+    ],
+    [
+     55,
+     "turoths",
+     true
+    ],
+    [
+     60,
+     "aberrant spectres",
+     true
+    ],
+    [
+     65,
+     "dust devils",
+     true
+    ],
+    [
+     70,
+     "kurasks",
+     true
+    ],
+    [
+     75,
+     "gargoyles",
+     true
+    ],
+    [
+     80,
+     "nechryaels",
+     true
+    ],
+    [
+     85,
+     "abyssal demons",
+     true
+    ],
+    [
+     87,
+     "cave krakens",
+     true
+    ],
+    [
+     93,
+     "smoke devils",
+     true
+    ],
+    [
+     95,
+     "hydras",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Hunter",
+   "aliases": [
+    "hunter",
+    "hunting"
+   ],
+   "verbs": [
+    "hunt",
+    "trap"
+   ],
+   "members": true,
+   "does": "Hunter is trapping and catching wild creatures.",
+   "why": "Chinchompas make good money, and bird houses are nearly free xp.",
+   "start": "Do the Natural History Quiz in Varrock Museum, then set bird snares.",
+   "tools": "Bird snares, box traps or a butterfly net, depending on what you're after.",
+   "boosts": "hunter potion; spicy stew",
+   "pet": "Baby chinchompa",
+   "outfit": "",
+   "guild": "Hunter Guild",
+   "tips": [
+    "Bird house runs on Fossil Island take a couple of minutes each and earn great xp.",
+    "You can lay more traps as you level."
+   ],
+   "unlocks": [
+    [
+     1,
+     "crimson swifts",
+     true
+    ],
+    [
+     5,
+     "golden warblers",
+     true
+    ],
+    [
+     9,
+     "copper longtails",
+     true
+    ],
+    [
+     11,
+     "cerulean twitches",
+     true
+    ],
+    [
+     19,
+     "tropical wagtails",
+     true
+    ],
+    [
+     23,
+     "wild kebbits",
+     true
+    ],
+    [
+     35,
+     "snowy knights",
+     true
+    ],
+    [
+     43,
+     "spotted kebbits and falconry",
+     true
+    ],
+    [
+     47,
+     "orange salamanders",
+     true
+    ],
+    [
+     53,
+     "chinchompas",
+     true
+    ],
+    [
+     59,
+     "red salamanders",
+     true
+    ],
+    [
+     63,
+     "red chinchompas",
+     true
+    ],
+    [
+     67,
+     "black salamanders",
+     true
+    ],
+    [
+     73,
+     "black chinchompas",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Mining",
+   "aliases": [
+    "mining"
+   ],
+   "verbs": [
+    "mine"
+   ],
+   "members": false,
+   "does": "Mining gets ore, coal and gems out of rocks.",
+   "why": "It feeds Smithing, and ores always sell.",
+   "start": "Take any pickaxe to the copper and tin rocks south-east of Varrock.",
+   "tools": "The best pickaxe your Mining level allows. You can wield it if you have the Attack level.",
+   "boosts": "dwarven stout; dwarven stout (m)*",
+   "pet": "Rock golem",
+   "outfit": "prospector kit*",
+   "guild": "Mining Guild",
+   "tips": [
+    "Upgrade your pickaxe whenever you can; it matters more than the rock.",
+    "Iron is the fastest xp for a long time: find a spot with three rocks around you.",
+    "Drop the ore if you want levels, bank it if you want gold."
+   ],
+   "unlocks": [
+    [
+     1,
+     "copper, tin and clay",
+     false
+    ],
+    [
+     15,
+     "iron ore",
+     false
+    ],
+    [
+     20,
+     "silver ore",
+     false
+    ],
+    [
+     30,
+     "coal",
+     false
+    ],
+    [
+     30,
+     "Motherlode Mine",
+     true
+    ],
+    [
+     40,
+     "gold ore",
+     false
+    ],
+    [
+     45,
+     "granite",
+     true
+    ],
+    [
+     55,
+     "mithril ore",
+     false
+    ],
+    [
+     60,
+     "Mining Guild",
+     false
+    ],
+    [
+     70,
+     "adamantite ore",
+     false
+    ],
+    [
+     85,
+     "runite ore",
+     false
+    ],
+    [
+     92,
+     "amethyst",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Smithing",
+   "aliases": [
+    "smithing",
+    "smelting"
+   ],
+   "verbs": [
+    "smith",
+    "smelt",
+    "forge"
+   ],
+   "members": false,
+   "does": "Smithing smelts ore into bars and hammers bars into gear.",
+   "why": "You can make your own weapons and armour, and a few items sell for profit.",
+   "start": "Smelt copper and tin into bronze bars at a furnace, then hammer them on an anvil.",
+   "tools": "A hammer and bars; ore and a furnace for smelting.",
+   "boosts": "dwarven stout; dwarven stout (m)*",
+   "pet": "",
+   "outfit": "smiths' uniform*",
+   "guild": "",
+   "tips": [
+    "The Knight's Sword quest takes you from 1 to 29 Smithing in one go.",
+    "Platebodies use the most bars per click, so they're easiest on the wrists."
+   ],
+   "unlocks": [
+    [
+     1,
+     "bronze",
+     false
+    ],
+    [
+     15,
+     "iron bars",
+     false
+    ],
+    [
+     18,
+     "bronze platebody",
+     false
+    ],
+    [
+     20,
+     "silver bars",
+     false
+    ],
+    [
+     30,
+     "steel bars",
+     false
+    ],
+    [
+     33,
+     "iron platebody",
+     false
+    ],
+    [
+     40,
+     "gold bars",
+     false
+    ],
+    [
+     48,
+     "steel platebody",
+     false
+    ],
+    [
+     50,
+     "mithril bars",
+     false
+    ],
+    [
+     68,
+     "mithril platebody",
+     false
+    ],
+    [
+     70,
+     "adamantite bars",
+     false
+    ],
+    [
+     85,
+     "runite bars",
+     false
+    ],
+    [
+     88,
+     "adamant platebody",
+     false
+    ],
+    [
+     99,
+     "rune platebody",
+     false
+    ]
+   ]
+  },
+  {
+   "name": "Fishing",
+   "aliases": [
+    "fishing"
+   ],
+   "verbs": [
+    "fish",
+    "catch"
+   ],
+   "members": false,
+   "does": "Fishing catches fish to cook or sell.",
+   "why": "It keeps you in food for free.",
+   "start": "Net shrimps at the Lumbridge Swamp with a small fishing net.",
+   "tools": "A small net for shrimp, a fly rod and feathers for trout, a cage for lobsters, a harpoon for swordfish.",
+   "boosts": "fishing potion*; admiral pie*",
+   "pet": "Heron",
+   "outfit": "angler's outfit*",
+   "guild": "Fishing Guild",
+   "tips": [
+    "Fly fishing trout and salmon is the fastest xp on free worlds. Drop them as you go.",
+    "Lobsters and swordfish are slower but make good food or money."
+   ],
+   "unlocks": [
+    [
+     1,
+     "shrimps",
+     false
+    ],
+    [
+     5,
+     "sardines",
+     false
+    ],
+    [
+     10,
+     "herring",
+     false
+    ],
+    [
+     15,
+     "anchovies",
+     false
+    ],
+    [
+     20,
+     "trout",
+     false
+    ],
+    [
+     25,
+     "pike",
+     false
+    ],
+    [
+     30,
+     "salmon",
+     false
+    ],
+    [
+     35,
+     "tuna",
+     false
+    ],
+    [
+     40,
+     "lobsters",
+     false
+    ],
+    [
+     48,
+     "leaping trout",
+     true
+    ],
+    [
+     50,
+     "swordfish",
+     false
+    ],
+    [
+     62,
+     "monkfish",
+     true
+    ],
+    [
+     65,
+     "karambwan",
+     true
+    ],
+    [
+     68,
+     "Fishing Guild",
+     true
+    ],
+    [
+     76,
+     "sharks",
+     true
+    ],
+    [
+     82,
+     "anglerfish",
+     true
+    ],
+    [
+     85,
+     "dark crabs",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Cooking",
+   "aliases": [
+    "cooking"
+   ],
+   "verbs": [
+    "cook",
+    "bake"
+   ],
+   "members": false,
+   "does": "Cooking turns raw food into something that heals you.",
+   "why": "Better food means longer trips, and you burn less as you level.",
+   "start": "Cook your shrimps and chickens on any fire or range.",
+   "tools": "Raw food and a range or fire. Cooking gauntlets help you burn less.",
+   "boosts": "chef's delight*",
+   "pet": "",
+   "outfit": "",
+   "guild": "Cooks' Guild",
+   "tips": [
+    "Use a range instead of a fire; you'll burn less.",
+    "Cook what you fish and you'll train two skills on one trip.",
+    "The range in Lumbridge Castle, from Cook's Assistant, burns less at low levels."
+   ],
+   "unlocks": [
+    [
+     1,
+     "shrimps, meat and bread",
+     false
+    ],
+    [
+     5,
+     "herring",
+     false
+    ],
+    [
+     10,
+     "redberry pie",
+     false
+    ],
+    [
+     15,
+     "trout",
+     false
+    ],
+    [
+     20,
+     "pike and meat pie",
+     false
+    ],
+    [
+     25,
+     "salmon and stew",
+     false
+    ],
+    [
+     30,
+     "tuna and apple pie",
+     false
+    ],
+    [
+     35,
+     "pizza and jugs of wine",
+     false
+    ],
+    [
+     40,
+     "lobster and cake",
+     false
+    ],
+    [
+     45,
+     "swordfish",
+     false
+    ],
+    [
+     50,
+     "chocolate cake",
+     false
+    ],
+    [
+     62,
+     "monkfish",
+     true
+    ],
+    [
+     80,
+     "sharks",
+     true
+    ],
+    [
+     84,
+     "anglerfish",
+     true
+    ],
+    [
+     90,
+     "dark crabs",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Firemaking",
+   "aliases": [
+    "firemaking",
+    "burning"
+   ],
+   "verbs": [
+    "burn",
+    "light"
+   ],
+   "members": false,
+   "does": "Firemaking lights logs.",
+   "why": "It's one of the quickest skills, and members unlock Wintertodt at 50.",
+   "start": "Use a tinderbox on normal logs.",
+   "tools": "A tinderbox and logs.",
+   "boosts": "spicy stew*",
+   "pet": "Phoenix",
+   "outfit": "pyromancer outfit*",
+   "guild": "",
+   "tips": [
+    "Light your logs in a long straight line near a bank.",
+    "Always burn the best logs you can.",
+    "Cut your own logs and you train Woodcutting for free."
+   ],
+   "unlocks": [
+    [
+     1,
+     "logs",
+     false
+    ],
+    [
+     15,
+     "oak logs",
+     false
+    ],
+    [
+     30,
+     "willow logs",
+     false
+    ],
+    [
+     35,
+     "teak logs",
+     true
+    ],
+    [
+     45,
+     "maple logs",
+     false
+    ],
+    [
+     50,
+     "mahogany logs and Wintertodt",
+     true
+    ],
+    [
+     60,
+     "yew logs",
+     false
+    ],
+    [
+     75,
+     "magic logs",
+     true
+    ],
+    [
+     90,
+     "redwood logs",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Woodcutting",
+   "aliases": [
+    "woodcutting",
+    "chopping",
+    "lumberjacking"
+   ],
+   "verbs": [
+    "chop",
+    "cut"
+   ],
+   "members": false,
+   "does": "Woodcutting chops trees for logs.",
+   "why": "Logs feed Firemaking and Fletching, and it's a relaxing skill.",
+   "start": "Chop normal trees anywhere with any axe.",
+   "tools": "The best axe your Woodcutting level allows.",
+   "boosts": "axeman's folly*",
+   "pet": "Beaver",
+   "outfit": "lumberjack outfit*",
+   "guild": "Woodcutting Guild",
+   "tips": [
+    "Upgrade your axe before you move up a tree.",
+    "Drop the logs for speed, or bank them for some gold.",
+    "Yews are slow xp but nicely afk."
+   ],
+   "unlocks": [
+    [
+     1,
+     "normal trees",
+     false
+    ],
+    [
+     15,
+     "oak trees",
+     false
+    ],
+    [
+     30,
+     "willow trees",
+     false
+    ],
+    [
+     35,
+     "teak trees",
+     true
+    ],
+    [
+     45,
+     "maple trees",
+     false
+    ],
+    [
+     50,
+     "mahogany trees",
+     true
+    ],
+    [
+     60,
+     "yew trees",
+     false
+    ],
+    [
+     60,
+     "Woodcutting Guild",
+     true
+    ],
+    [
+     65,
+     "sulliusceps",
+     true
+    ],
+    [
+     75,
+     "magic trees",
+     true
+    ],
+    [
+     90,
+     "redwood trees",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Farming",
+   "aliases": [
+    "farming",
+    "gardening"
+   ],
+   "verbs": [
+    "farm",
+    "plant",
+    "grow"
+   ],
+   "members": true,
+   "does": "Farming grows crops, herbs and trees in patches around Gielinor.",
+   "why": "Herb runs are some of the best money for a few minutes' work.",
+   "start": "Plant potatoes in the allotment south of Falador or north of Ardougne.",
+   "tools": "A rake, seed dibber, spade and watering can or compost.",
+   "boosts": "garden pie; cider",
+   "pet": "Tangleroot",
+   "outfit": "farmer's outfit",
+   "guild": "Farming Guild",
+   "tips": [
+    "Tree runs once a day give huge xp for little effort.",
+    "Always use compost; dead crops earn nothing."
+   ],
+   "unlocks": [
+    [
+     1,
+     "potatoes",
+     true
+    ],
+    [
+     5,
+     "onions",
+     true
+    ],
+    [
+     7,
+     "cabbages",
+     true
+    ],
+    [
+     9,
+     "guam",
+     true
+    ],
+    [
+     12,
+     "tomatoes",
+     true
+    ],
+    [
+     15,
+     "oak trees",
+     true
+    ],
+    [
+     20,
+     "sweetcorn",
+     true
+    ],
+    [
+     27,
+     "apple trees",
+     true
+    ],
+    [
+     30,
+     "willow trees",
+     true
+    ],
+    [
+     32,
+     "ranarr",
+     true
+    ],
+    [
+     38,
+     "toadflax",
+     true
+    ],
+    [
+     45,
+     "maple trees",
+     true
+    ],
+    [
+     47,
+     "watermelons",
+     true
+    ],
+    [
+     56,
+     "kwuarm",
+     true
+    ],
+    [
+     60,
+     "yew trees",
+     true
+    ],
+    [
+     61,
+     "snape grass",
+     true
+    ],
+    [
+     62,
+     "snapdragon",
+     true
+    ],
+    [
+     68,
+     "palm trees",
+     true
+    ],
+    [
+     75,
+     "magic trees",
+     true
+    ],
+    [
+     85,
+     "torstol",
+     true
+    ]
+   ]
+  },
+  {
+   "name": "Sailing",
+   "aliases": [
+    "sailing"
+   ],
+   "verbs": [
+    "sail"
+   ],
+   "members": true,
+   "does": "Sailing lets you captain a boat across Gielinor's seas.",
+   "why": "It opens up islands you can't reach any other way.",
+   "start": "Finish the Pandemonium quest: talk to Will and Anne on the Port Sarim docks.",
+   "tools": "Your boat; you get a raft from the quest.",
+   "boosts": "",
+   "pet": "",
+   "outfit": "",
+   "guild": "",
+   "tips": [
+    "Start with sea charting and courier tasks from port notice boards.",
+    "Barracuda Trials are the fastest xp, if you like busy hands."
+   ],
+   "unlocks": [
+    [
+     1,
+     "sea charting and courier tasks",
+     true
+    ],
+    [
+     15,
+     "skiff and shipwreck salvaging",
+     true
+    ],
+    [
+     28,
+     "bronze cannon",
+     true
+    ],
+    [
+     30,
+     "bounty tasks and The Tempor Tantrum",
+     true
+    ],
+    [
+     50,
+     "sloop",
+     true
+    ],
+    [
+     55,
+     "The Jubbly Jive",
+     true
+    ],
+    [
+     72,
+     "The Gwenith Glide",
+     true
+    ]
+   ]
+  }
+ ],
+ "prayers": [
+  {
+   "name": "Protect Item",
+   "level": 25,
+   "does": "keeps one extra item if you die",
+   "members": false
+  },
+  {
+   "name": "Protect from Magic",
+   "level": 37,
+   "does": "blocks magic attacks from monsters, and 40% from players",
+   "members": false
+  },
+  {
+   "name": "Protect from Missiles",
+   "level": 40,
+   "does": "blocks ranged attacks from monsters, and 40% from players",
+   "members": false
+  },
+  {
+   "name": "Protect from Melee",
+   "level": 43,
+   "does": "blocks melee attacks from monsters, and 40% from players",
+   "members": false
+  },
+  {
+   "name": "Thick Skin",
+   "level": 1,
+   "does": "+5% Defence",
+   "members": false
+  },
+  {
+   "name": "Burst of Strength",
+   "level": 4,
+   "does": "+5% Strength",
+   "members": false
+  },
+  {
+   "name": "Clarity of Thought",
+   "level": 7,
+   "does": "+5% Attack",
+   "members": false
+  },
+  {
+   "name": "Sharp Eye",
+   "level": 8,
+   "does": "+5% Ranged",
+   "members": false
+  },
+  {
+   "name": "Mystic Will",
+   "level": 9,
+   "does": "+5% Magic",
+   "members": false
+  },
+  {
+   "name": "Rock Skin",
+   "level": 10,
+   "does": "+10% Defence",
+   "members": false
+  },
+  {
+   "name": "Superhuman Strength",
+   "level": 13,
+   "does": "+10% Strength",
+   "members": false
+  },
+  {
+   "name": "Improved Reflexes",
+   "level": 16,
+   "does": "+10% Attack",
+   "members": false
+  },
+  {
+   "name": "Rapid Restore",
+   "level": 19,
+   "does": "restores lowered stats twice as fast",
+   "members": false
+  },
+  {
+   "name": "Rapid Heal",
+   "level": 22,
+   "does": "hitpoints recover twice as fast",
+   "members": false
+  },
+  {
+   "name": "Hawk Eye",
+   "level": 26,
+   "does": "+10% Ranged",
+   "members": false
+  },
+  {
+   "name": "Mystic Lore",
+   "level": 27,
+   "does": "+10% Magic",
+   "members": false
+  },
+  {
+   "name": "Steel Skin",
+   "level": 28,
+   "does": "+15% Defence",
+   "members": false
+  },
+  {
+   "name": "Ultimate Strength",
+   "level": 31,
+   "does": "+15% Strength",
+   "members": false
+  },
+  {
+   "name": "Incredible Reflexes",
+   "level": 34,
+   "does": "+15% Attack",
+   "members": false
+  },
+  {
+   "name": "Eagle Eye",
+   "level": 44,
+   "does": "+15% Ranged",
+   "members": false
+  },
+  {
+   "name": "Mystic Might",
+   "level": 45,
+   "does": "+15% Magic",
+   "members": false
+  },
+  {
+   "name": "Retribution",
+   "level": 46,
+   "does": "damages those near you when you die",
+   "members": true
+  },
+  {
+   "name": "Redemption",
+   "level": 49,
+   "does": "heals you when you're nearly dead",
+   "members": true
+  },
+  {
+   "name": "Smite",
+   "level": 52,
+   "does": "drains your opponent's prayer",
+   "members": true
+  },
+  {
+   "name": "Preserve",
+   "level": 55,
+   "does": "boosted stats last half as long again",
+   "members": true
+  },
+  {
+   "name": "Chivalry",
+   "level": 60,
+   "does": "+15% Attack, +18% Strength, +20% Defence",
+   "members": true
+  },
+  {
+   "name": "Piety",
+   "level": 70,
+   "does": "+20% Attack, +23% Strength, +25% Defence",
+   "members": true
+  },
+  {
+   "name": "Rigour",
+   "level": 74,
+   "does": "+20% Ranged attack, +23% Ranged strength, +25% Defence",
+   "members": true
+  },
+  {
+   "name": "Augury",
+   "level": 77,
+   "does": "+25% Magic, +25% Defence",
+   "members": true
+  }
+ ],
+ "spells": [
+  {
+   "level": 1,
+   "name": "Wind Strike",
+   "does": "1 air, 1 mind",
+   "members": false
+  },
+  {
+   "level": 3,
+   "name": "Confuse",
+   "does": "2 earth, 3 water, 1 body",
+   "members": false
+  },
+  {
+   "level": 5,
+   "name": "Water Strike",
+   "does": "1 air, 1 water, 1 mind",
+   "members": false
+  },
+  {
+   "level": 7,
+   "name": "Lvl-1 Enchant",
+   "does": "1 water, 1 cosmic",
+   "members": false
+  },
+  {
+   "level": 9,
+   "name": "Earth Strike",
+   "does": "1 air, 2 earth, 1 mind",
+   "members": false
+  },
+  {
+   "level": 11,
+   "name": "Weaken",
+   "does": "2 earth, 3 water, 1 body",
+   "members": false
+  },
+  {
+   "level": 13,
+   "name": "Fire Strike",
+   "does": "2 air, 3 fire, 1 mind",
+   "members": false
+  },
+  {
+   "level": 15,
+   "name": "Bones to Bananas",
+   "does": "2 earth, 2 water, 1 nature",
+   "members": false
+  },
+  {
+   "level": 17,
+   "name": "Wind Bolt",
+   "does": "2 air, 1 chaos",
+   "members": false
+  },
+  {
+   "level": 19,
+   "name": "Curse",
+   "does": "3 earth, 2 water, 1 body",
+   "members": false
+  },
+  {
+   "level": 20,
+   "name": "Bind",
+   "does": "3 earth, 3 water, 2 nature",
+   "members": false
+  },
+  {
+   "level": 21,
+   "name": "Low Level Alchemy",
+   "does": "3 fire, 1 nature",
+   "members": false
+  },
+  {
+   "level": 23,
+   "name": "Water Bolt",
+   "does": "2 air, 2 water, 1 chaos",
+   "members": false
+  },
+  {
+   "level": 25,
+   "name": "Varrock Teleport",
+   "does": "3 air, 1 fire, 1 law",
+   "members": false
+  },
+  {
+   "level": 27,
+   "name": "Lvl-2 Enchant",
+   "does": "3 air, 1 cosmic",
+   "members": false
+  },
+  {
+   "level": 29,
+   "name": "Earth Bolt",
+   "does": "2 air, 3 earth, 1 chaos",
+   "members": false
+  },
+  {
+   "level": 31,
+   "name": "Lumbridge Teleport",
+   "does": "3 air, 1 earth, 1 law",
+   "members": false
+  },
+  {
+   "level": 35,
+   "name": "Fire Bolt",
+   "does": "3 air, 4 fire, 1 chaos",
+   "members": false
+  },
+  {
+   "level": 37,
+   "name": "Falador Teleport",
+   "does": "3 air, 1 water, 1 law",
+   "members": false
+  },
+  {
+   "level": 39,
+   "name": "Crumble Undead",
+   "does": "2 air, 2 earth, 1 chaos",
+   "members": false
+  },
+  {
+   "level": 40,
+   "name": "Teleport to House",
+   "does": "1 air, 1 earth, 1 law",
+   "members": true
+  },
+  {
+   "level": 41,
+   "name": "Wind Blast",
+   "does": "3 air, 1 death",
+   "members": false
+  },
+  {
+   "level": 43,
+   "name": "Superheat Item",
+   "does": "4 fire, 1 nature",
+   "members": false
+  },
+  {
+   "level": 45,
+   "name": "Camelot Teleport",
+   "does": "5 air, 1 law",
+   "members": true
+  },
+  {
+   "level": 47,
+   "name": "Water Blast",
+   "does": "3 air, 3 water, 1 death",
+   "members": false
+  },
+  {
+   "level": 48,
+   "name": "Kourend Castle Teleport",
+   "does": "1 fire, 1 water, 2 law",
+   "members": true
+  },
+  {
+   "level": 49,
+   "name": "Lvl-3 Enchant",
+   "does": "5 fire, 1 cosmic",
+   "members": false
+  },
+  {
+   "level": 50,
+   "name": "Snare",
+   "does": "4 earth, 4 water, 3 nature",
+   "members": false
+  },
+  {
+   "level": 51,
+   "name": "Ardougne Teleport",
+   "does": "2 water, 2 law",
+   "members": true
+  },
+  {
+   "level": 53,
+   "name": "Earth Blast",
+   "does": "3 air, 4 earth, 1 death",
+   "members": false
+  },
+  {
+   "level": 55,
+   "name": "High Level Alchemy",
+   "does": "5 fire, 1 nature",
+   "members": false
+  },
+  {
+   "level": 57,
+   "name": "Lvl-4 Enchant",
+   "does": "10 earth, 1 cosmic",
+   "members": false
+  },
+  {
+   "level": 58,
+   "name": "Watchtower Teleport",
+   "does": "2 earth, 2 law",
+   "members": true
+  },
+  {
+   "level": 59,
+   "name": "Fire Blast",
+   "does": "4 air, 5 fire, 1 death",
+   "members": false
+  },
+  {
+   "level": 61,
+   "name": "Trollheim Teleport",
+   "does": "2 fire, 2 law",
+   "members": true
+  },
+  {
+   "level": 62,
+   "name": "Wind Wave",
+   "does": "5 air, 1 blood",
+   "members": true
+  },
+  {
+   "level": 65,
+   "name": "Water Wave",
+   "does": "5 air, 7 water, 1 blood",
+   "members": true
+  },
+  {
+   "level": 68,
+   "name": "Lvl-5 Enchant",
+   "does": "15 earth, 15 water, 1 cosmic",
+   "members": true
+  },
+  {
+   "level": 70,
+   "name": "Earth Wave",
+   "does": "5 air, 7 earth, 1 blood",
+   "members": true
+  },
+  {
+   "level": 75,
+   "name": "Fire Wave",
+   "does": "5 air, 7 fire, 1 blood",
+   "members": true
+  },
+  {
+   "level": 79,
+   "name": "Entangle",
+   "does": "5 earth, 5 water, 4 nature",
+   "members": true
+  },
+  {
+   "level": 81,
+   "name": "Wind Surge",
+   "does": "7 air, 1 wrath",
+   "members": true
+  },
+  {
+   "level": 85,
+   "name": "Tele Block",
+   "does": "1 chaos, 1 death, 1 law",
+   "members": false
+  },
+  {
+   "level": 85,
+   "name": "Water Surge",
+   "does": "7 air, 10 water, 1 wrath",
+   "members": true
+  },
+  {
+   "level": 90,
+   "name": "Earth Surge",
+   "does": "7 air, 10 earth, 1 wrath",
+   "members": true
+  },
+  {
+   "level": 95,
+   "name": "Fire Surge",
+   "does": "7 air, 10 fire, 1 wrath",
+   "members": true
+  }
+ ]
+}

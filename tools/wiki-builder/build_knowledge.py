@@ -746,6 +746,7 @@ def parse_training_guide(title, text):
         body = re.split(r"\n=+[^=]", body, maxsplit=1)[0]
         method_name = re.sub(r"(?i)^\s*(alternative for )?levels?\s*[\d/+ ]+(?:-|–|—|to)\s*[\d/+ ]+\s*[:–—-]?\s*", "", heading).strip()
         method_name = re.sub(r"(?i)\s*\(levels?[^)]*\)\s*$", "", method_name).strip()
+        method_name = re.sub(r"^[^A-Za-z\"']+", "", method_name)  # "45-65, 65-84/91/99: Blackjacking" -> "Blackjacking"
         if not method_name or re.search(r"questing|maximum hit|chart|quick|table|superheat", method_name, re.I):
             continue  # just a level range, or not a training spot
         text_part = summary(mwparserfromhell.parse(body), 300) or ""

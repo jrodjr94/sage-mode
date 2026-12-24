@@ -247,7 +247,7 @@ class SageExpert
 		return title.substring(0, 1).toLowerCase(Locale.ROOT) + title.substring(1);
 	}
 
-	private static String list(List<String> given, String last)
+	static String list(List<String> given, String last)
 	{
 		List<String> items = given.stream().map(s -> s.replaceAll("\\.$", "")).collect(Collectors.toList());
 		if (items.size() < 2)
@@ -383,6 +383,7 @@ class SageExpert
 			return null;
 		}
 		String what = tidy(text.replaceAll("\\b(where|wheres|is|are|the|nearest|closest|nearby|near|me|here|by|around|whats|what|find|show|to|a|an)\\b", " ").replaceAll("\\s+", " ").trim());
+		what = what.replaceAll("^(?:cooking )?ranged?$", "range").replaceAll("^trees?$", "tree");
 		if (what.isEmpty())
 		{
 			return null;
@@ -420,7 +421,8 @@ class SageExpert
 				: pick("The closest " + what + " is in " + where + ".", where + " has the nearest " + what + ".", "For " + article(what) + ", head to " + where + ".",
 					"That'd be the " + what + " in " + where + ".");
 		}
-		best = thing(what, e -> e.p != null && !e.p.isEmpty() || e.sp != null);
+		best = wiki.named(what, e -> "object".equals(e.k));
+		best = best != null ? best : thing(what, e -> e.p != null && !e.p.isEmpty() || e.sp != null);
 		if (best == null)
 		{
 			best = resource(what) == null ? null : wiki.byTitle((String) resource(what)[3]);
@@ -465,6 +467,15 @@ class SageExpert
 	private static String at(String area)
 	{
 		return area.matches("^(In|Next to|Near|North|South|East|West|Between|Outside|Behind|Inside|Under|Around|By|On|Along|Just|At|Along)\\b.*") ? lower(area) : "at " + area;
+	}
+
+	/** The nearest bank, altar, furnace and so on, ready to navigate to. Null if the scrolls don't know one. */
+	SageKnowledge.Entry nearestSpot(String what, SageKnowledge knowledge, SageChat.Toolbox toolbox)
+	{
+		String w = what.replaceAll("^(?:the|a|an) ", "").replaceAll("^(?:nearest|closest) ", "").replaceAll("^ranged$|^cooking range$", "range").replaceAll("s$", "").trim();
+		String found = answer("nearest " + w, knowledge, toolbox);
+		SageKnowledge.Entry spot = found == null || places.isEmpty() ? null : places.keySet().iterator().next();
+		return spot == null || spot.p == null || spot.p.isEmpty() ? null : spot;
 	}
 
 	private static String article(String word)
@@ -705,10 +716,8 @@ class SageExpert
 			return null;
 		}
 		String what = group(m);
-		if (what.matches("runes?|(magic|elemental) runes?"))
-		{
-			what = "fire rune";
-		}
+		what = what.matches("runes?|(magic|elemental) runes?") ? "fire rune" : what.matches("(?:pick ?)?axes?") ? "bronze " + what.replaceAll("s$", "").replace(" ", "") : what.matches("arrows") ? "iron arrow"
+			: what.matches("(?:sword|scimitar|dagger|mace|shield|helmet|helm)s?") ? "iron " + what.replaceAll("s$", "").replaceAll("^shield$", "kiteshield").replaceAll("^helm(?:et)?$", "full helm") : what;
 		SageKnowledge.Entry e = thing(what, SageExpert::item);
 		if (e == null)
 		{
@@ -767,7 +776,8 @@ class SageExpert
 			return null;
 		}
 		String what = group(m);
-		SageKnowledge.Entry e = wiki.named(what, x -> x.r != null);
+		SageKnowledge.Entry e = text.contains("smelt") ? wiki.named(what + " bar", x -> x.r != null) : null;
+		e = e != null ? e : wiki.named(what, x -> x.r != null);
 		if (e == null)
 		{
 			for (String prefix : new String[]{"plain ", "cooked ", "raw "})
@@ -941,6 +951,14 @@ class SageExpert
 		return pick("Not yet. ", "Soon! ", "Afraid not, for now. ") + req + pick(" You're still missing " + left + ".", " What's left for you: " + left + ".") + members;
 	}
 
+	/** The most he'll suggest spending on one piece: a million, or all your coins if you have more. */
+	private long budget()
+	{
+		return Math.max(1_000_000, owned("Coins"));
+	}
+
+	private static final Pattern ODD_GEAR = p("\\(|(?i)^(?:dragonstone|ancient|armadyl|bandos|guthix|saradomin|zamorak) (?:full helm|platebody|platelegs|plateskirt|kiteshield)|gilded|\\btrimmed\\b|ornament|\\bbroken\\b");
+
 	private SageKnowledge.Entry upgrade(String slot, boolean ownedOnly)
 	{
 		SageKnowledge.Entry best = null;
@@ -955,6 +973,14 @@ class SageExpert
 				continue; // melee, unless they ask for a bow or staff
 			}
 			int have = owned(e.t);
+			if (have == 0 && ODD_GEAR.matcher(e.t).find())
+			{
+				continue; // minigame copies and gold-plated versions
+			}
+			if (have == 0 && price(e.t) > budget())
+			{
+				continue;
+			}
 			// Untradeable things need work to get, and a strong item with no listed level is one the scrolls are unsure of
 			if (have == 0 && (ownedOnly || price(e.t) <= 0) || have == 0 && e.eq.rq == null && power(e) > (slot.equals("weapon") ? 8 : 60))
 			{
@@ -974,7 +1000,7 @@ class SageExpert
 		int stat = style.equals("bow") ? 4 : 3;
 		for (SageKnowledge.Entry e : wiki.entries())
 		{
-			if (e.eq != null && e.eq.cs != null && e.eq.cs.contains(style) && allowed(e) && lacking(e) == null && (price(e.t) > 0 || owned(e.t) > 0)
+			if (e.eq != null && e.eq.cs != null && !ODD_GEAR.matcher(e.t).find() && e.eq.cs.contains(style) && allowed(e) && lacking(e) == null && (price(e.t) > 0 && price(e.t) <= budget() || owned(e.t) > 0)
 				&& (best == null || e.eq.b.get(stat) > best.eq.b.get(stat)))
 			{
 				best = e;
@@ -983,8 +1009,72 @@ class SageExpert
 		return best;
 	}
 
+	private static final Pattern STYLE_SETUP = p("(?=.*\\b(melee|ranged|magic|mage|range|ranging|archer|wizard)\\b)(?=.*\\b(gear|setup|wear|armou?r|loadout|equipment|kit|outfit|bring)\\b).*");
+
+	/** "melee setup", "gear for magic": a weapon and armour for one fighting style. */
+	String kit(String text, SageKnowledge knowledge, SageChat.Toolbox toolbox)
+	{
+		wiki = knowledge;
+		me = toolbox;
+		places.clear();
+		topic = null;
+		return setup(text);
+	}
+
+	private String setup(String text)
+	{
+		Matcher m = STYLE_SETUP.matcher(text);
+		if (me == null || !m.matches() || text.matches(".*\\b(vs|versus|against|train|training|xp)\\b.*"))
+		{
+			return null;
+		}
+		String style = m.group(1).startsWith("mel") ? "melee" : m.group(1).matches("magic|mage|wizard") ? "magic" : "ranged";
+		List<String> picks = new ArrayList<>();
+		SageKnowledge.Entry weapon = style.equals("melee") ? upgrade("weapon", false) : bestRanged(style.equals("magic") ? "staff" : "bow");
+		if (weapon != null)
+		{
+			picks.add(lower(weapon.t));
+			topic = weapon;
+		}
+		for (String slot : new String[]{"head", "body", "legs", "hands", "neck"})
+		{
+			SageKnowledge.Entry e = null;
+			if (style.equals("melee"))
+			{
+				e = upgrade(slot, false);
+			}
+			else
+			{
+				int stat = style.equals("magic") ? 3 : 4;
+				for (SageKnowledge.Entry x : wiki.entries())
+				{
+					if (x.eq != null && x.eq.sl.equals(slot) && allowed(x) && lacking(x) == null && !ODD_GEAR.matcher(x.t).find() && x.eq.b.get(stat) > 0 && (price(x.t) > 0 && price(x.t) <= budget() || owned(x.t) > 0)
+						&& (e == null || x.eq.b.get(stat) > e.eq.b.get(stat) || x.eq.b.get(stat).equals(e.eq.b.get(stat)) && price(x.t) < price(e.t)))
+					{
+						e = x;
+					}
+				}
+			}
+			if (e != null)
+			{
+				picks.add(lower(e.t));
+			}
+		}
+		if (picks.isEmpty())
+		{
+			return null;
+		}
+		String shown = style.equals("melee") ? "melee" : style.equals("magic") ? "Magic" : "Ranged";
+		return pick("For " + shown + ", I'd wear ", "Your " + shown + " kit: ", "At your levels, for " + shown + ": ") + list(picks, "and") + "." + (members() ? "" : pick(" All free-to-play.", " That's for free worlds.", ""));
+	}
+
 	private String bestGear(String text)
 	{
+		String kit = setup(text);
+		if (kit != null)
+		{
+			return kit;
+		}
 		Matcher m = BEST_GEAR.matcher(text.replaceAll("^(.*(?:helm|helmet|body|legs|shield|amulet|necklace|boots|gloves|ring|cape|weapon|armou?r|gear)\\b.*?) wear( now)?$", "$1 use"));
 		if (!m.find() || !GEAR_WORDS.matcher(text).find() || me == null)
 		{
@@ -1089,7 +1179,7 @@ class SageExpert
 
 	private static final Pattern HEALS = p("(?:heals?|healing|restor\\w+)(?: up to| a total of| exactly)? (\\d{1,2}) (?:Hitpoints|hitpoints|health|HP)");
 
-	private static Integer heals(SageKnowledge.Entry e)
+	static Integer heals(SageKnowledge.Entry e)
 	{
 		if (e.s == null)
 		{
@@ -1185,7 +1275,7 @@ class SageExpert
 		{
 			if (spot.p == null || spot.p.isEmpty())
 			{
-				return null;
+				return spot.t.equals("Tree") ? pick("Ordinary trees grow nearly everywhere: just outside most towns, and all around Lumbridge and Draynor.", "Any tree outside the city walls will do. Lumbridge and Draynor Village are full of them.") : null;
 			}
 			SageKnowledge.Entry close = closestPoint(spot, here);
 			places.put(close, spot.t);

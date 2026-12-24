@@ -162,4 +162,15 @@ public interface SageModeConfig extends Config
 	{
 		return ClickOption.DISMISS;
 	}
+
+	@ConfigItem(
+			keyName = "questionLog",
+			name = "Keep a question log",
+			description = "Adds \"Thanks!\" and \"That's not what I meant.\" after each answer, and writes those questions and answers to a file on this computer, along with any he couldn't answer. Nothing is sent anywhere.",
+			position = 11
+	)
+	default boolean questionLog()
+	{
+		return true;
+	}
 }

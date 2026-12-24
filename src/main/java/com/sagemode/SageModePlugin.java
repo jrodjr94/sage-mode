@@ -19,7 +19,9 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
 import java.util.Map;
 import java.util.List;
+import java.util.Locale;
 import java.util.Collections;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -74,7 +76,8 @@ import net.runelite.client.util.HotkeyListener;
 @PluginDescriptor(
 		name = "Sage Mode",
 		description = "A client-side wizard who answers your questions about Gielinor",
-		tags = {"wizard", "guide", "wiki", "npc"}
+		tags = {"wizard", "guide", "wiki", "npc"},
+		internalName = "sage-mode"
 )
 public class SageModePlugin extends Plugin
 {
@@ -111,6 +114,13 @@ public class SageModePlugin extends Plugin
 	private final SageChat conversation = new SageChat();
 	private SageNavigator navigator;
 	private AccountTools accountTools;
+
+	private SageLog questionLog;
+	/** The latest question and answer, so it can be marked right or wrong, and the question before it. */
+	private String lastQuestion;
+	private String lastReply;
+	private String questionBefore;
+	private boolean logged; // the latest answer is already written down
 
 	private RuneLiteObject sage;
 	private WorldPoint sageWorld;
@@ -177,11 +187,13 @@ public class SageModePlugin extends Plugin
 		navigator = new SageNavigator(client, eventBus, configManager);
 		accountTools = new AccountTools(client, itemManager, () -> knowledge);
 		conversation.setToolbox(accountTools);
+		questionLog = new SageLog(gson, executor, this::getPluginDirectory);
 		clientThread.invokeLater(navigator::checkForShortestPath);
 
 		knowledgeLoading = true;
 		executor.submit(this::loadKnowledge); // read the wiki file off the client thread
 		executor.submit(this::loadLanguage);
+		executor.submit(this::loadSkills);
 
 		SageModePanel panel = new SageModePanel(
 			() -> clientThread.invokeLater(this::summonAndTalk),
@@ -234,6 +246,25 @@ public class SageModePlugin extends Plugin
 		finally
 		{
 			knowledgeLoading = false;
+		}
+	}
+
+	/** Loads skills.json: one block of facts per skill. */
+	private void loadSkills()
+	{
+		try (InputStream raw = SageModePlugin.class.getResourceAsStream("skills.json"))
+		{
+			if (raw != null)
+			{
+				try (Reader reader = new InputStreamReader(raw, StandardCharsets.UTF_8))
+				{
+					conversation.setSkills(gson.fromJson(reader, SageSkills.Sheet.class));
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			log.warn("Sage Mode couldn't load its skill sheet", ex);
 		}
 	}
 
@@ -347,6 +378,7 @@ public class SageModePlugin extends Plugin
 		{
 			despawn();
 			conversation.reset();
+			forgetQuestion();
 			accountTools.reset();
 			navigator.stop();
 			hiddenBySetting = false;
@@ -884,6 +916,8 @@ public class SageModePlugin extends Plugin
 
 	// ---------- Conversation ----------
 
+	private static final Pattern NOT_WHAT_I_MEANT = Pattern.compile("(?:no )?(?:thats|that is|thats) not what i (?:meant|asked|said)|(?:thats )?(?:the )?wrong(?: answer)?|not what i (?:meant|asked)");
+
 	/** Starts a conversation: the NPC-style dialogue, or just the question prompt if that's turned off. */
 	private void talk()
 	{
@@ -940,11 +974,16 @@ public class SageModePlugin extends Plugin
 		menu.option("Money makers?", () -> clientThread.invokeLater(() -> answerInDialogue("how do i make money")))
 			.option("What should I kill?", () -> clientThread.invokeLater(() -> answerInDialogue("what should i kill")))
 			.option("I have a question...", () -> clientThread.invokeLater(this::askInDialogue))
-			.option("Goodbye.", () -> clientThread.invokeLater(() -> sageSays(Say.pick(
-				"Farewell, traveller. Safe journeys!", "Go well, and mind the Wilderness.",
-				"Until next time. My scrolls aren't going anywhere.", "Good luck out there, adventurer!",
-				"Off you go then. Call me whenever you need me."), chatboxPanelManager::close)))
+			.option("Goodbye.", () -> clientThread.invokeLater(this::sayGoodbye))
 			.build();
+	}
+
+	private void sayGoodbye()
+	{
+		sageSays(Say.pick(
+			"Farewell, traveller. Safe journeys!", "Go well, and mind the Wilderness.",
+			"Until next time. My scrolls aren't going anywhere.", "Good luck out there, adventurer!",
+			"Off you go then. Call me whenever you need me."), chatboxPanelManager::close);
 	}
 
 	private void askInDialogue()
@@ -965,7 +1004,68 @@ public class SageModePlugin extends Plugin
 
 	private void answerInDialogue(String question)
 	{
-		sageSays(answerTo(question), this::showOptions);
+		sageSays(answerTo(question), this::showFeedback);
+	}
+
+	/** After an answer: was that right? Both choices go in the question log, if it's on. */
+	private void showFeedback()
+	{
+		if (lastQuestion == null || !config.questionLog())
+		{
+			showOptions();
+			return;
+		}
+		ChatboxTextMenuInput menu = chatboxPanelManager.openTextMenuInput("Select an option")
+			.option("Thanks!", () -> clientThread.invokeLater(() ->
+			{
+				record(SageLog.Verdict.GOOD, null);
+				showOptions();
+			}))
+			.option("That's not what I meant.", () -> clientThread.invokeLater(this::askWhatTheyMeant));
+		if (conversation.hasSuggestions())
+		{
+			menu.option("Show me the way.", () -> clientThread.invokeLater(() -> answerInDialogue("take me there")));
+		}
+		menu.option("I have another question...", () -> clientThread.invokeLater(this::askInDialogue))
+			.option("Goodbye.", () -> clientThread.invokeLater(this::sayGoodbye))
+			.build();
+	}
+
+	/** Lets the player put it another way. The wrong answer is logged with their new wording, or without if they'd rather not. */
+	private void askWhatTheyMeant()
+	{
+		record(SageLog.Verdict.WRONG, null);
+		chatboxPanelManager.openTextInput("Sorry! What did you mean? (Leave it empty to skip)")
+			.onDone((Consumer<String>) again -> clientThread.invokeLater(() ->
+			{
+				if (again == null || again.trim().isEmpty())
+				{
+					showOptions();
+					return;
+				}
+				logged = false;
+				record(SageLog.Verdict.WRONG, again.trim());
+				answerInDialogue(again);
+			}))
+			.build();
+	}
+
+	/** Writes the latest question and answer to the log, once. */
+	private void record(SageLog.Verdict verdict, String meant)
+	{
+		if (lastQuestion == null || logged || !config.questionLog())
+		{
+			return;
+		}
+		logged = true;
+		questionLog.add(verdict, lastQuestion, lastReply, meant, questionBefore, accountTools.playerName());
+	}
+
+	private void forgetQuestion()
+	{
+		lastQuestion = null;
+		lastReply = null;
+		questionBefore = null;
 	}
 
 	// ---------- Typed questions ----------
@@ -985,6 +1085,11 @@ public class SageModePlugin extends Plugin
 	/** The Sage's answer to a question, starting or stopping navigation when asked. */
 	private String answerTo(String question)
 	{
+		// Typed instead of clicked: "that's not what i meant" is about the answer before
+		if (NOT_WHAT_I_MEANT.matcher(question.toLowerCase(Locale.ROOT).replaceAll("[^a-z ]", "").trim()).matches())
+		{
+			record(SageLog.Verdict.WRONG, null);
+		}
 		SageChat.Reply reply = conversation.respond(question, knowledge, knowledgeLoading);
 		String answer = reply.text;
 		if (reply.navigate != null)
@@ -995,6 +1100,14 @@ public class SageModePlugin extends Plugin
 		{
 			String stopped = navigator.stop();
 			answer = stopped != null ? stopped : Say.pick("I'm not guiding you anywhere right now.", "There's no path to clear, traveller.", "We weren't headed anywhere!");
+		}
+		questionBefore = lastQuestion;
+		lastQuestion = question;
+		lastReply = answer;
+		logged = false;
+		if (conversation.wasStumped())
+		{
+			record(SageLog.Verdict.STUMPED, null);
 		}
 		return answer;
 	}

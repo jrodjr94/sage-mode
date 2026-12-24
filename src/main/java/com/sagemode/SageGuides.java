@@ -290,7 +290,7 @@ final class SageGuides
 		return out;
 	}
 
-	private static boolean meetsRequirements(SageChat.Toolbox toolbox, SageKnowledge.MoneyGuide g)
+	static boolean meetsRequirements(SageChat.Toolbox toolbox, SageKnowledge.MoneyGuide g)
 	{
 		if (g.skills != null)
 		{
@@ -427,7 +427,7 @@ final class SageGuides
 		{
 			guide = knowledge.trainingGuide(skill, toolbox.membersWorld());
 		}
-		if (guide == null)
+		if (guide == null || guide.steps.size() < 3) // too thin to be a plan
 		{
 			return null;
 		}
@@ -490,7 +490,7 @@ final class SageGuides
 			"The wiki's " + guide.t + " guide says, for level " + level + " " + name + ": ",
 			"From the wiki's " + guide.t + " guide (you're " + level + " " + name + "): ",
 			"Going by the wiki's " + guide.t + " guide, at " + level + " " + name + ": "));
-		out.append(now.h).append(now.to < 99 ? " until " + now.to : "").append(". ").append(now.s == null ? "" : now.s);
+		out.append(now.h.replaceAll("^[^A-Za-z\"']+", "")).append(now.to < 99 ? " until " + now.to : "").append(". ").append(now.s == null ? "" : now.s);
 		if (next != null)
 		{
 			out.append(pick(" From ", " Then from ", " Next up, from ")).append(next.from).append(": ").append(next.h).append('.');
