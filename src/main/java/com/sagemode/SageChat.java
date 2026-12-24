@@ -2454,6 +2454,16 @@ class SageChat
 		}
 		if (text.matches("^(help|commands|what can you do|what do you know|how do (i|you) (use|work)|what can i ask|how does this work|what are you for)$"))
 		{
+			if (knowledge != null)
+			{
+				Set<String> ideas = new java.util.LinkedHashSet<>();
+				for (int tries = 0; tries < 20 && ideas.size() < 4; tries++)
+				{
+					ideas.add(idea(knowledge));
+				}
+				return pick("Quests, monsters, items, places, your own account: ask away. ", "I know the wiki, and I know your account. ", "Plenty! ", "Whatever's on your mind about Gielinor. ")
+					+ pick("For instance: ", "You could ask ", "Try me on ") + join(new ArrayList<>(ideas), 4) + "." + pick(" I can also guide you: \"take me to Lumbridge\".", " Or say \"take me to\" somewhere and I'll mark the path.", " Need a direction in life? Say \"give me a goal\".");
+			}
 			return pick("Ask me things like: ", "Try asking: ", "I can help with questions like: ") + "where is Hans? What drops dragon bones? Can I do Dragon Slayer? What should I kill? "
 				+ "How much is a lobster worth? How much xp to 70 cooking? What's in my bank? Or say \"take me to Lumbridge\".";
 		}
