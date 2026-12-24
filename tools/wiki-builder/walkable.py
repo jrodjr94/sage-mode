@@ -40,6 +40,7 @@ class Walkable:
         self.areas = []                    # (x, y, width, height, dx, dy, plane)
         self.named = dict(ENTRANCES)       # lower-case name -> a tile to go to
         self.links = defaultdict(list)
+        self.facilities = {}               # "bank" -> [[x, y, plane, "where"], ...]
         arrivals = [(3222, 3218, 0)]       # Lumbridge
         with zipfile.ZipFile(io.BytesIO(archive)) as repo:
             for path in repo.namelist():
@@ -55,12 +56,22 @@ class Walkable:
                         cells = line.split("\t")
                         if not line.startswith("#") and len(cells) >= 8:
                             self.areas.append(tuple(int(c) for c in cells[1:8]))
+                elif name.startswith(RESOURCES + "destinations/") and name.endswith(".tsv"):
+                    kind = name.rsplit("/", 1)[-1][:-4].replace("_", " ")
+                    spots = self.facilities.setdefault(kind, [])
+                    for line in repo.read(path).decode("utf-8").splitlines():
+                        cells = line.split("\t")
+                        spot = point(cells[0])
+                        if spot and not any(c.strip() for c in cells[2:]):  # skip ones that need a quest or unlock
+                            spots.append([*spot, cells[1].strip() if len(cells) > 1 else ""])
                 elif name.startswith(RESOURCES + "transports/") and name.endswith(".tsv") \
                         and "seasonal" not in name and "poh" not in name:
                     arrivals += self._read_links(repo.read(path).decode("utf-8"))
         if len(self.regions) < 500 or not self.areas or len(self.links) < 1000:
             raise RuntimeError("Shortest Path's data has moved or changed format; update tools/wiki-builder/walkable.py")
         self.reached = self._flood(arrivals)
+        for kind, spots in self.facilities.items():
+            self.facilities[kind] = [s for s in spots if self.nearest(tuple(s[:3]), 2)]
 
     def _read_links(self, text):
         arrivals = []
