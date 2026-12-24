@@ -494,7 +494,7 @@ def parse_equipment(code, raw):
         needs = {}
         text = lead_text(code) or ""
         for sentence in re.split(r"(?<=[.!?])\s+", text):
-            if re.search(r"\b(wear|wield|equip\w*|worn)\b", sentence, re.I) and re.search(r"requir|need|must|level", sentence, re.I):
+            if re.search(r"\b(wear\w*|wield\w*|equip\w*|worn|used?|using)\b", sentence, re.I) and re.search(r"requir|need|must|level", sentence, re.I):
                 for skill in ("Attack", "Strength", "Defence", "Ranged", "Magic", "Prayer", "Hitpoints", "Slayer"):
                     m = re.search(r"(?:level )?(\d{1,2}) (?:(?:Attack|Strength|Defence|Ranged|Magic|Prayer|Hitpoints),? (?:and )?)*" + skill, sentence) \
                         or re.search(skill + r" level of (?:at least )?(\d{1,2})", sentence)
@@ -696,6 +696,8 @@ def parse_money_guides(title, text):
                 method[field] = value[:200]
         method["links"] = links(" ".join(tparam(t, k) or "" for k in ("location", "activity", "details", "other")))
 
+        if re.search(r"wilderness", " ".join(tparam(t, k) or "" for k in ("location", "details", "other", "activity", "item")), re.I):
+            method["w"] = True  # at least partly in the Wilderness, where other players can attack
         kph = amount_of(tparam(t, "kph"), variables)
         per_kill = yes(tparam(t, "isperkill"))
         ok = not (per_kill and kph is None)
@@ -882,6 +884,13 @@ def build(kinds, limit, refresh):
             item.setdefault("d", [])
             if source not in item["d"] and len(item["d"]) < 40:
                 item["d"].append(source)
+
+    # "Abyssal whip (or)" needs the same levels as the plain one
+    for title, e in entries.items():
+        if "eq" in e and "rq" not in e["eq"] and " (" in title:
+            plain = entries.get(title.split(" (")[0])
+            if plain and "rq" in plain.get("eq", {}):
+                e["eq"]["rq"] = plain["eq"]["rq"]
 
     # Which shops sell each item
     for shop in [e for e in entries.values() if e["k"] == "shop"]:

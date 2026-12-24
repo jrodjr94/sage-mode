@@ -104,6 +104,7 @@ class SageKnowledge
 		String t;                    // activity, e.g. "Killing hill giants"
 		String page;                 // wiki page title
 		boolean m;                   // members only
+		boolean w;                   // involves the Wilderness
 		String c;                    // category, e.g. "Combat", "Skilling"
 		String i;                    // intensity
 		Map<String, Integer> skills; // skill requirements
@@ -325,6 +326,31 @@ class SageKnowledge
 			}
 		}
 		return members ? fallback : null;
+	}
+
+	/** Every monster that drops an item, with the rarity as the wiki writes it. */
+	Map<Entry, String> droppers(String item)
+	{
+		Map<Entry, String> out = new java.util.LinkedHashMap<>();
+		for (Entry e : entries)
+		{
+			if (e.dt == null || !"monster".equals(e.k))
+			{
+				continue;
+			}
+			for (List<String> row : e.dt)
+			{
+				if (row.size() >= 2 && row.get(0).equalsIgnoreCase(item))
+				{
+					String old = out.get(e);
+					if (old == null || chance(row.get(1)) > chance(old))
+					{
+						out.put(e, row.get(1) == null ? "" : row.get(1));
+					}
+				}
+			}
+		}
+		return out;
 	}
 
 	/** A monster's drops as [item, rarity] (plus quantity and "m" for members-only when the file has them). */
@@ -788,6 +814,18 @@ class SageKnowledge
 					{
 						// Only part of the name was mentioned ("soul" for "A Soul's Bane"): suggest, don't answer
 						score = Math.min(score, CONFIDENT - 1);
+					}
+					if (questionCoverage < 0.67)
+					{
+						boolean onlyEveryday = true;
+						for (String qt : qTokens)
+						{
+							onlyEveryday &= !nameSet.contains(qt) || isVeryCommon(qt, 3000);
+						}
+						if (onlyEveryday)
+						{
+							score = Math.min(score, SUGGEST); // "thing" in "the best thing to buy" isn't a name
+						}
 					}
 					if (questionCoverage < 1 && ("topic".equals(entries.get(i).k) || "object".equals(entries.get(i).k)))
 					{

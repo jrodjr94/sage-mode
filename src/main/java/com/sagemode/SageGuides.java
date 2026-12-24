@@ -241,7 +241,21 @@ final class SageGuides
 			}
 		}
 		ranked.sort((a, b) -> Long.compare((long) b[1], (long) a[1]));
-		for (Object[] r : ranked.subList(0, Math.min(3, ranked.size())))
+		// Always the best one, plus two others from the runners-up, so the advice isn't the same three every time
+		List<Object[]> shown = new ArrayList<>(ranked.subList(0, Math.min(1, ranked.size())));
+		List<Object[]> others = new ArrayList<>();
+		for (Object[] r : ranked.subList(shown.size(), Math.min(8, ranked.size())))
+		{
+			if ((long) r[1] * 6 >= (long) ranked.get(0)[1] || others.size() < 2)
+			{
+				others.add(r);
+			}
+		}
+		java.util.Collections.shuffle(others);
+		others = new ArrayList<>(others.subList(0, Math.min(2, others.size())));
+		others.sort((a, b) -> Long.compare((long) b[1], (long) a[1]));
+		shown.addAll(others);
+		for (Object[] r : shown)
 		{
 			SageKnowledge.MoneyGuide g = (SageKnowledge.MoneyGuide) r[0];
 			String where = null;
@@ -258,7 +272,7 @@ final class SageGuides
 				}
 			}
 			long supplies = (long) r[2];
-			out.add(g.t + " (about " + shortGp((long) r[1]) + " an hour" + (where != null ? ", " + where : "")
+			out.add(g.t + " (about " + shortGp((long) r[1]) + " an hour" + (where != null ? ", " + where : "") + (g.w ? ", takes you into the Wilderness" : "")
 				+ (supplies >= 20_000 ? ", but you'd need about " + shortGp(supplies) + " of supplies an hour" : "") + ")");
 		}
 		return out;
@@ -294,7 +308,7 @@ final class SageGuides
 	 * Value of [item, amount, own value] rows at current prices. Selling pays the Grand Exchange's 2% tax.
 	 * For supplies, returns -1 if any price is unknown, since a missing cost would flatter the method.
 	 */
-	private static double perHour(SageChat.Toolbox toolbox, List<List<Object>> rows, boolean supplies)
+	static double perHour(SageChat.Toolbox toolbox, List<List<Object>> rows, boolean supplies)
 	{
 		double total = 0;
 		if (rows == null)

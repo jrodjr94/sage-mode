@@ -29,24 +29,24 @@ class SageExpert
 	private static final Pattern MAKE = p("\\bhow (?:do|can|would|does|to|are) ?" + ME + "? ?(?:make|craft|smith|smelt|cook|brew|fletch|bake|create|build|forge|mix)(?:ing)? (.+)|\\b(?:recipe|ingredients|materials|mats) (?:for|to make) (.+)|\\bneed(?:ed)? (?:to|for) (?:make|making|craft|crafting|smith|smithing|smelt|smelting|cook|cooking|brew|brewing|bake|baking) (.+)|\\bwhat (?:is|goes|goes into|are) (.+) made (?:of|from|with)\\b");
 	private static final Pattern CAN_MAKE = p("\\bwhat (?:can|could|should) " + ME + " (?:be )?(make|craft|smith|smelt|cook|fletch|brew|bake|fish|catch|mine|chop|cut)(?:ing)?\\b|\\bwhat (fish|ores?|logs|trees|rocks) can " + ME + "\\b|\\bwhat can " + ME + " .*\\b(cooking|smithing|crafting|fletching|herblore|fishing|mining|woodcutting)\\b");
 	private static final Pattern EQUIP = p("\\bcan " + ME + " (?:wear|wield|equip|use) (.+)|\\bwhat (?:level|stats|attack|defence|reqs?|requirements) (?:do " + ME + " need |is needed |for |are needed |to )*(?:to )?(?:wear |wield |equip |use |for )(.+)|\\b(?:requirements|reqs|level) (?:for|to wear|to wield|to equip) (.+)|\\bneed a quest (?:for|to wear) (.+)");
-	private static final Pattern BEST_GEAR = p("\\b(?:what|which|whats|best|good|strongest|recommend|suggest|upgrade)\\b.*\\b(weapon|weapons|sword|scimitar|armou?r|gear|setup|helm|helmet|platebody|body|legs|platelegs|shield|amulet|necklace|boots|gloves|ring|cape|bow|staff)\\b");
+	private static final Pattern BEST_GEAR = p("\\b(?:what|which|whats|best|good|strongest|recommend|suggest|upgrade)\\b.*\\b(weapon|weapons|sword|scimitar|wear$|wear now|armou?r|gear|setup|helm|helmet|platebody|body|legs|platelegs|shield|amulet|necklace|boots|gloves|ring|cape|bow|staff)\\b");
 	private static final Pattern GEAR_WORDS = p("\\b(should|best|for me|for my|my level|use|wear|wield|get|upgrade|strongest|good|next)\\b");
-	private static final Pattern FOOD = p("\\b(?:what|which|whats|best|good|cheap|cheapest|recommend)\\b.*\\b(food|foods|to eat|eat|heals?|healing)\\b");
-	private static final Pattern GATHER = p("\\bwhere (?:can|do|should|to|could|would) ?" + ME + "? ?(?:go )?(?:to )?(mine|chop|cut|fish|catch|find|get|gather)(?: down| for| some| the)* (.+)|\\b(?:best|good|closest|nearest) (?:place|spot)s? to (mine|chop|cut|fish|catch)(?: for| some)* (.+)");
+	private static final Pattern FOOD = p("\\b(?:what|which|whats|best|good|cheap|cheapest|recommend)\\b.*\\b(food|foods|to eat|eat|heals?|healing)\\b|^(?:i )?(?:need|want|out of|no) (?:some |more )?food$");
+	private static final Pattern GATHER = p("\\bwhere (?:can|do|should|to|could|would) ?" + ME + "? ?(?:go )?(?:to )?(mine|chop|cut|fish|catch|find|get|gather)(?: down| for| some| the)* (.+)|\\bwhere (?:are |is |the |all |can i find )*(yews?|willows?|oaks?|maples?|coal|iron|copper|tin|clay|lobsters?|swordfish|teaks?)( trees?| rocks?| spots?| at)*$|\\b(?:best|good|closest|nearest) (?:place|spot)s? to (mine|chop|cut|fish|catch)(?: for| some)* (.+)");
 	private static final Pattern NEAREST = p("\\b(?:nearest|closest|nearby|near(?: me| here| by)?|around here)\\b");
 	private static final Pattern AROUND = p("\\b(whats|what is|what|who is|whos|whose|anything|anyone|monsters?|things?)\\b.*\\b(near me|nearby|near here|around here|around me|close by|in this area)\\b");
 	private static final Pattern MONSTERS_IN = p("\\b(?:what|which|whats)\\b.*\\b(?:monsters?|creatures|enemies|mobs|npcs|things|live|lives|spawns?|kill)\\b.*\\b(?:in|at|around|inside|near) (?:the )?(.+)$");
 	private static final Pattern REWARDS = p("\\b(rewards?|what do " + ME + " get (?:from|for|out of)|what (?:does|do|will) .* (?:unlock|give)|unlocks?|worth doing|why should i do|point of doing)\\b");
 	private static final Pattern HOW_TO_KILL = p("\\b(?:how (?:do|can|should|would|to) ?" + ME + "? ?(?:kill|beat|fight|defeat|solo|slay|do)|tips?|strategy|strat|strats|advice|guide|best way to (?:kill|beat|fight)|what should i (?:bring|use|take)|what to bring|prepare|ready) ?(?:for|on|to|against|with)? (.+)");
 	private static final Pattern HOW_MANY = p("\\bhow many (.+?) (?:kills )?(?:to|until|till|for|before|do i need|would it take)\\b(.*)");
-	private static final Pattern LEVEL_GOAL = p("\\b(?:how (?:long|fast|quick|much|many|far|close)|when (?:will|do|can)|time)\\b.*?\\b(\\d{1,2})\\b");
+	private static final Pattern LEVEL_GOAL = p("\\b(whats the (?:move|play|plan)|what do i do|?:how (?:long|fast|quick|much|many|far|close)|when (?:will|do|can)|time)\\b.*?\\b(\\d{1,2})\\b");
 	private static final Pattern AFFORD = p("\\b(?:can i afford|have enough (?:gp|money|gold|coins)? ?(?:for|to buy)|am i able to buy|enough for) (.+)");
 	private static final Pattern GOAL = p("\\b(give me a goal|set me a goal|new goal|next goal|what should i work on|whats next for me|what is next for me|what next for me|what now|what should i aim for|what am i missing|how do i progress|what should i do next|where do i go from here|next step)\\b");
 	private static final Pattern QUEST_PICK = p("\\b(easiest|easy|first|best|quick|quickest|fastest|short|most xp|good|next)\\b.*\\bquests?\\b|\\bquests?\\b.*\\b(easiest|first|best|most xp|most experience|give the most|good xp)\\b");
 
 	/** Everyday words for how the game works -> the scroll that explains it. */
 	private static final Object[][] TOPICS = {
-		{p("\\b(what happens (when|if) (i|you) die|when (i|you) die|if i die|lose my (stuff|items)|death mechanics?|keep on death)\\b"), "Death", "Items Kept on Death"},
+		{p("\\b(what happens (when|if) (i|you) die|when (i|you) die|if i die|lose my (stuff|items)|death mechanics?|keep on death)\\b"), "Items Kept on Death", "Death"},
 		{p("\\bcombat triangle\\b"), "Combat triangle"},
 		{p("\\b(how does the wilderness work|what is the wilderness|whats the wilderness|the wildy)\\b"), "Wilderness"},
 		{p("\\b(membership|become a member|get members|go members|how do bonds? work|what is a bond|whats a bond)\\b"), "Old school bond", "Membership"},
@@ -393,9 +393,10 @@ class SageExpert
 		if (spots != null)
 		{
 			best = new SageKnowledge.Entry();
-			best.t = pick("the nearest ", "the closest ") + what;
 			best.k = "place";
 			best.p = new ArrayList<>();
+			String the = "the nearest " + what;
+			best.t = the;
 			int closest = Integer.MAX_VALUE;
 			for (List<Object> s : spots)
 			{
@@ -414,7 +415,6 @@ class SageExpert
 				where = place == null ? "" : place;
 			}
 			places.put(best, what);
-			String the = lower(best.t);
 			return where.isEmpty()
 				? pick("I know where " + the + " is.", "Ah, " + the + "? It's not far.", "I've got one marked.")
 				: pick("The closest " + what + " is in " + where + ".", where + " has the nearest " + what + ".", "For " + article(what) + ", head to " + where + ".",
@@ -434,11 +434,37 @@ class SageExpert
 		places.put(best, best.t);
 		if (area == null)
 		{
-			String place = best.p == null || best.p.isEmpty() ? null : wiki.nearestPlace(best.p.get(0));
-			return pick("I can take you to the closest " + lower(best.t), "The nearest " + lower(best.t) + " I know of") + (place == null ? "" : " by " + place) + ".";
+			if (best.p == null || best.p.isEmpty())
+			{
+				return null;
+			}
+			SageKnowledge.Entry spot = closestPoint(best, here);
+			places.clear();
+			places.put(spot, best.t);
+			String place = wiki.nearestPlace(spot.p.get(0));
+			String thing = lower(best.t);
+			return place == null ? pick("I can take you to the closest " + thing + ".", "I know where the nearest " + thing + " is.")
+				: pick("The nearest " + thing + " is around " + place + ".", "Closest " + thing + "? By " + place + ".", place + " has one nearby.");
 		}
-		return pick("The nearest " + lower(best.t) + " is at " + area.n + ".", "Closest to you: " + area.n + ".", "Try " + area.n + ", that's the closest spot.",
-			area.n + " is your best bet from here.");
+		return pick("The nearest " + lower(best.t) + " is " + at(area.n) + ".", "Closest to you: " + at(area.n) + ".", "Look " + at(area.n) + ", that's the closest spot.",
+			"Your best bet from here is " + at(area.n) + ".");
+	}
+
+	/** The entry with only its spot nearest the player. */
+	private static SageKnowledge.Entry closestPoint(SageKnowledge.Entry e, int[] here)
+	{
+		SageKnowledge.Entry copy = new SageKnowledge.Entry();
+		copy.t = e.t;
+		copy.k = "place";
+		copy.p = new ArrayList<>(Collections.singletonList(e.p.stream()
+			.min(Comparator.comparingInt((int[] q) -> SageChat.distanceTo(here, Collections.singletonList(q)))).orElse(e.p.get(0))));
+		return copy;
+	}
+
+	/** "In the grounds behind the palace" -> "in the grounds...", "Al Kharid mine" -> "at Al Kharid mine". */
+	private static String at(String area)
+	{
+		return area.matches("^(In|Next to|Near|North|South|East|West|Between|Outside|Behind|Inside|Under|Around|By|On|Along|Just|At|Along)\\b.*") ? lower(area) : "at " + area;
 	}
 
 	private static String article(String word)
@@ -887,7 +913,7 @@ class SageExpert
 		String quest = null;
 		if (e.s != null || e.x != null)
 		{
-			Matcher q = p("(?:completion of|completed|after completing|having completed)(?: the)?(?: quest)? ([A-Z][^.,;]+?)(?: to | in order|[.,;]|$)").matcher(e.x != null ? e.x : e.s);
+			Matcher q = p("(?:completion of|completed|after completing|having completed)(?: the)?(?: quest)? ([A-Z][^.,;]+?)(?: quest| to | in order|[.,;]|$)").matcher(e.x != null ? e.x : e.s);
 			if (q.find() && wiki.byTitle(q.group(1).trim()) != null && "quest".equals(wiki.byTitle(q.group(1).trim()).k))
 			{
 				quest = q.group(1).trim();
@@ -909,7 +935,7 @@ class SageExpert
 		String members = !allowed(e) ? pick(" It's members-only, though.", " But not on a free world: it's for members.") : "";
 		if (lack == null && !questLeft)
 		{
-			return pick("You can! ", "Yes, you're ready for it. ", "Go ahead. ", "Aye, it'll suit you. ") + (req.isEmpty() ? pick("Anyone can wear it.", "My scrolls list no requirements.") : req) + members;
+			return pick("You can! ", "Yes, you're ready for it. ", "Go ahead. ", "Aye, it'll suit you. ") + (req.isEmpty() ? (power(e) > (e.eq.sp > 0 ? 8 : 60) ? pick("Though my scrolls don't say what level it takes, so check first.", "At least, my scrolls don't mention a level.") : pick("Anyone can wear it.", "It has no requirements.")) : req) + members;
 		}
 		String left = lack == null ? quest : questLeft ? lack + " and " + quest : lack;
 		return pick("Not yet. ", "Soon! ", "Afraid not, for now. ") + req + pick(" You're still missing " + left + ".", " What's left for you: " + left + ".") + members;
@@ -1037,11 +1063,12 @@ class SageExpert
 		}
 		if (last == null)
 		{
-			return null;
+			String slot = slots.values().iterator().next();
+			return pick("I can't find a " + slot + " you could both buy and wear right now.", "No " + slot + " in my scrolls suits your levels and this world yet.", "Leave the " + slot + " slot empty for now; nothing fits your levels here.");
 		}
 		topic = last;
 		String world = members() ? "" : pick(" That's for free worlds.", " (Free-to-play picks.)", "");
-		if (picks.size() == 1)
+		if (picks.size() == 1 && slots.size() == 1)
 		{
 			return pick("Your best bet is the " + picks.get(0) + ".", "At your levels? " + last.t + ", no contest.", "I'd go with the " + picks.get(0) + ".", last.t + ". Nothing you can use beats it.")
 				+ stock(last) + world;
@@ -1130,8 +1157,8 @@ class SageExpert
 		{
 			return null;
 		}
-		String verb = m.group(1) != null ? m.group(1) : m.group(3);
-		String what = m.group(1) != null ? m.group(2) : m.group(4);
+		String verb = m.group(1) != null ? m.group(1) : m.group(3) != null ? "mine" : m.group(5);
+		String what = m.group(1) != null ? m.group(2) : m.group(3) != null ? m.group(3) : m.group(6);
 		Object[] r = resource(what);
 		if (r == null || verb.matches("find|get|gather") && !what.matches(".*\\b(rocks?|trees?|ores?|logs?|raw|coal|clay)\\b.*"))
 		{
@@ -1159,8 +1186,9 @@ class SageExpert
 			{
 				return null;
 			}
-			places.put(spot, spot.t);
-			String near = wiki.nearestPlace(spot.p.get(0));
+			SageKnowledge.Entry close = closestPoint(spot, here);
+			places.put(close, spot.t);
+			String near = wiki.nearestPlace(close.p.get(0));
 			return pick("I know a good spot", "There's a spot I can show you") + (near == null ? "" : " near " + near) + "." + level;
 		}
 		Set<String> names = new LinkedHashSet<>();
@@ -1177,8 +1205,8 @@ class SageExpert
 		{
 			places.put(nearest, top.get(0));
 		}
-		return pick("Closest to you is " + top.get(0) + ".", "Try " + top.get(0) + ", it's nearest.", "I'd go to " + top.get(0) + ".")
-			+ (top.size() > 1 ? pick(" Also ", " Or ", " Otherwise ") + list(top.subList(1, top.size()), "or") + "." : "") + level;
+		return pick("The closest " + lower(spot.t) + " to you: " + at(top.get(0)) + ".", "Try " + at(top.get(0)) + ", it's nearest.", "There are some " + at(top.get(0)) + ".", "Your nearest are " + at(top.get(0)) + ".")
+			+ (top.size() > 1 ? pick(" Also ", " Or ", " Otherwise, ") + list(top.subList(1, top.size()).stream().map(SageExpert::at).collect(Collectors.toList()), "or") + "." : "") + level;
 	}
 
 	private String monstersIn(String text)
@@ -1226,8 +1254,27 @@ class SageExpert
 
 	// ================================================================ Fighting
 
+	private static final Pattern HOURLY = p("\\b(?:how much|gp|gold|money|profit|make)\\b.*\\b(?:hour|hr|hourly|per hour)\\b");
+
 	private String howMany(String text)
 	{
+		if (HOURLY.matcher(text).find() && me != null)
+		{
+			Set<String> words = new LinkedHashSet<>(SageKnowledge.tokens(SageKnowledge.normalize(text.replaceAll("\\b(how|much|gp|gold|money|profit|make|makes|can|do|does|i|you|an|a|per|hour|hr|hourly|in|from|killing|is|the|from|with)\\b", " "))));
+			for (SageKnowledge.MoneyGuide g : words.isEmpty() ? Collections.<SageKnowledge.MoneyGuide>emptyList() : wiki.moneyGuides())
+			{
+				if (SageKnowledge.tokens(SageKnowledge.normalize(g.t)).containsAll(words) && (members() || !g.m))
+				{
+					double made = SageGuides.perHour(me, g.out, false);
+					double spent = SageGuides.perHour(me, g.in, true);
+					if (made > 0 && spent >= 0)
+					{
+						return pick(g.t + " comes to about ", "The wiki's guide puts " + lower(g.t) + " at roughly ", "Expect around ") + SageGuides.shortGp(Math.round(made - spent)) + " an hour at today's prices"
+							+ pick(", if you keep at it.", ".", ", give or take.");
+					}
+				}
+			}
+		}
 		Matcher m = HOW_MANY.matcher(text);
 		if (m.find() && me != null)
 		{

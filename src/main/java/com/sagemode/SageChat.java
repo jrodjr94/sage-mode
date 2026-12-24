@@ -270,7 +270,7 @@ class SageChat
 		"^(tell me more|more|more info|more information|go on|continue|keep going|elaborate|details|more details"
 			+ "|anything else|what else|tell me more about (it|that|them|him|her))$");
 	private static final Pattern WHAT_ABOUT = p("^(what about|how about|and what about|what of|and) (.+)$");
-	private static final Pattern WHY = p("^why\\b");
+	private static final Pattern WHY = p("^(why|how come)\\b");
 	private static final Pattern FOLLOW_UP = p("\\b(it|its|there|that|this|he|she|they|him|her|them|one|those|these)\\b");
 
 	private static final Pattern SCAM = p(
@@ -302,7 +302,7 @@ class SageChat
 			+ "|\\bnet ?worth\\b|\\bhow rich am i\\b|\\bvalue of my (bank|inventory|gear|equipment)\\b"
 			+ "|\\bhow much (money|gold|gp|cash) do i have\\b");
 	private static final Pattern KILL_SUGGESTION = p(
-		"\\bwhat (should|can|could) i (kill|fight|attack|train on|slay)\\b|\\bgood monsters?\\b|\\bwhat monsters? (should|can|could) i\\b"
+		"\\b(?:what|who|whom) (should|can|could) i (kill|fight|attack|train on|slay|go after|hunt)\\b|\\bgood monsters?\\b|\\bwhat monsters? (should|can|could) i\\b"
 			+ "|\\bwhere should i train (combat|melee|attack|strength|defence|ranged|magic)\\b|\\bmonsters? for my level\\b"
 			+ "|\\bwhat to kill\\b|\\bbest monsters? (for me|to kill|to train on|for money|for xp)\\b"
 			+ "|\\bwhat (should|can) i kill for\\b|\\bbest (money|xp) (monster|monsters|to kill)\\b"
@@ -536,6 +536,7 @@ class SageChat
 		}
 		// Other ways of putting things he already understands
 		text = text.replaceAll("^am i (?:ready|able|good enough|strong enough|high enough) (?:for|to do|to start) ", "can i do ");
+		text = text.replaceAll("^(?:is it worth|should i(?: be)?|is it good to) (?:train|training|level|leveling|levelling) (?:my )?([a-z]+)$", "how do i train $1");
 		Matcher goal = LEVEL_TARGET.matcher(text);
 		if (goal.find())
 		{
@@ -964,28 +965,49 @@ class SageChat
 			return pick(t + " drops " + join(drops, 8) + ".", "Slay " + t + " and you might get " + join(drops, 8) + ".",
 				"From " + t + ", expect " + join(drops, 8) + ".") + note;
 		}
-		if (e.d != null && !e.d.isEmpty())
+		if ("item".equals(e.k) && wiki != null)
 		{
-			List<String> sources = new ArrayList<>();
+			Map<SageKnowledge.Entry, String> all = wiki.droppers(t);
+			List<SageKnowledge.Entry> open = new ArrayList<>();
 			int skipped = 0;
-			for (String source : e.d)
+			for (SageKnowledge.Entry m : all.keySet())
 			{
-				if (!members && membersOnlySource(source, t))
+				if (m.qo)
+				{
+					continue; // only fought once, during a quest
+				}
+				if (!members && (membersOnly(m) || membersOnlySource(m.t, t)))
 				{
 					skipped++;
-					continue;
 				}
-				sources.add(source);
+				else if (openAreas(wiki, m, true).isEmpty() && !areasOf(m).isEmpty())
+				{
+					skipped += members ? 0 : 1;
+				}
+				else
+				{
+					open.add(m);
+				}
 			}
-			if (sources.isEmpty())
+			if (open.isEmpty() && skipped > 0)
 			{
-				return pick("On a free world, nothing drops " + t + ". It only comes from members monsters.",
-					"You'll need a members world for that: every monster that drops " + t + " is members-only.");
+				return pick("On a free world, nothing drops " + t + ". It only comes from members monsters.", "You'll need a members world for that: every monster that drops " + t + " is members-only.",
+					"No luck on a free world. Only members monsters carry " + t + ".");
 			}
-			String what = skipped == 1 ? "1 members-only source" : skipped + " members-only sources";
-			String note = skipped > 0 ? pick(" (I've left out " + what + ", since you're on a free world.)",
-				" Those are the free-to-play ones; " + what.replace("members-only ", "") + " more " + (skipped == 1 ? "is" : "are") + " members-only.") : "";
-			return pick(t + " is dropped by " + join(sources, 5) + ".", "You can get " + t + " from " + join(sources, 5) + ".") + note;
+			if (!open.isEmpty())
+			{
+				// Best odds first, then the easiest to kill
+				open.sort(java.util.Comparator.comparingDouble((SageKnowledge.Entry m) -> -SageKnowledge.chance(all.get(m)))
+					.thenComparingInt(m -> firstNumber(m.field("combat")) == null ? 999 : firstNumber(m.field("combat"))));
+				List<String> sources = new ArrayList<>();
+				for (SageKnowledge.Entry m : open)
+				{
+					sources.add(m.t + (all.get(m).isEmpty() ? "" : " (" + all.get(m) + ")"));
+				}
+				String note = skipped > 0 && !members ? pick(" I've left out " + skipped + " you'd need a members world for.", skipped == 1 ? " One more is members-only." : " Another " + skipped + " are members-only.", "") : "";
+				return pick(t + " is dropped by " + join(sources, 5) + ".", "You can get " + t + " from " + join(sources, 5) + ".", "Best odds first: " + join(sources, 5) + ".", "Go after " + join(sources, 5) + ".",
+					"These carry " + t + ": " + join(sources, 5) + ".") + note;
+			}
 		}
 		return "item".equals(e.k) ? pick("My scrolls don't list any monster that drops " + t + ". ", "No monster drops " + t + " as far as my scrolls know. ") + summaryOf(e) : summaryOf(e);
 	}
@@ -1353,9 +1375,12 @@ class SageChat
 		return pick("What else... ", "On " + e.t + ", there's more. ", "I didn't mention this about " + e.t + ". ", "Reading on: ", "The scroll continues. ", "Another thing about " + e.t + ". ", "Digging deeper: ") + String.join(" ", next);
 	}
 
+	/** "The page lists the various rules..." makes no sense when spoken aloud. */
+	private static final Pattern ABOUT_THE_PAGE = p("(?<=[.!?]\\s)[^.!?]*\\b([Tt]h(?:e|is) (?:page|article|table|list|section)|listed below|see below|shown below|the following)\\b[^.!?]*[.!?]");
+
 	private static List<String> sentences(String text)
 	{
-		return text == null ? Collections.emptyList() : Arrays.asList(text.split("(?<=[.!?])(?<!e\\.g\\.|i\\.e\\.)\\s+(?=[A-Z\"'])"));
+		return text == null ? Collections.emptyList() : Arrays.asList(ABOUT_THE_PAGE.matcher(text).replaceAll("").trim().split("(?<=[.!?])(?<!e\\.g\\.|i\\.e\\.)\\s+(?=[A-Z\"'])"));
 	}
 
 	private static Fact detectFact(String text)
@@ -1532,7 +1557,7 @@ class SageChat
 
 	private String overview(SageKnowledge.Entry e)
 	{
-		StringBuilder out = new StringBuilder(e.s != null ? e.s : e.t + ".");
+		StringBuilder out = new StringBuilder(e.s != null ? String.join(" ", sentences(e.s)) : e.t + ".");
 		String kind = e.k == null ? "" : e.k;
 		switch (kind)
 		{
@@ -2173,7 +2198,7 @@ class SageChat
 		for (int[] p : points)
 		{
 			int dy = surfaceY(p[1]) - surfaceY(here[1]);
-			int d = Math.max(Math.abs(p[0] - here[0]), Math.abs(dy));
+			int d = Math.max(Math.abs(p[0] - here[0]), Math.abs(dy)) + (p[1] > 6400 == here[1] > 6400 ? 0 : 50); // stairs and tunnels take a while
 			best = Math.min(best, d);
 		}
 		return best;
