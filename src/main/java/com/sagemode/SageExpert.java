@@ -985,7 +985,7 @@ class SageExpert
 
 	private String bestGear(String text)
 	{
-		Matcher m = BEST_GEAR.matcher(text);
+		Matcher m = BEST_GEAR.matcher(text.replaceAll("^(.*(?:helm|helmet|body|legs|shield|amulet|necklace|boots|gloves|ring|cape|weapon|armou?r|gear)\\b.*?) wear( now)?$", "$1 use"));
 		if (!m.find() || !GEAR_WORDS.matcher(text).find() || me == null)
 		{
 			return null;
@@ -1065,7 +1065,7 @@ class SageExpert
 		if (last == null)
 		{
 			String slot = slots.values().iterator().next();
-			return pick("I can't find a " + slot + " you could both buy and wear right now.", "No " + slot + " in my scrolls suits your levels and this world yet.", "Leave the " + slot + " slot empty for now; nothing fits your levels here.");
+			return pick("I can't find " + article(slot) + " you could both buy and wear right now.", "No " + slot + " in my scrolls suits your levels and this world yet.", "Leave the " + slot + " slot empty for now; nothing fits your levels here.");
 		}
 		topic = last;
 		String world = members() ? "" : pick(" That's for free worlds.", " (Free-to-play picks.)", "");

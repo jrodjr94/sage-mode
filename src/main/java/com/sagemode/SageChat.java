@@ -1674,10 +1674,8 @@ class SageChat
 		if (!suggestedPlaces.isEmpty())
 		{
 			// A place, monster or person named outright wins over whatever was suggested before
-			String named = NAVIGATE.matcher(text).replaceAll(" ").trim();
-			SageKnowledge.Entry exact = named.isEmpty() ? null : knowledge.named(named, e -> e.p != null && !e.p.isEmpty() || e.np);
-			boolean elsewhere = exact != null && suggestedPlaces.stream().noneMatch(s -> s.t.equals(exact.t));
-			int index = elsewhere ? -1 : chooseSuggestion(text);
+			boolean elsewhere = namesSomethingElse(text);
+			int index = chooseSuggestion(text);
 			if (index < 0 && !elsewhere && (GO_THERE.matcher(text).matches() || text.matches(".*\\b(there|it|that one|that place)$")))
 			{
 				index = 0;
@@ -2262,6 +2260,26 @@ class SageChat
 	}
 
 	/** A short reply that picks from the list rather than asking something new. */
+	/** "take me to bryophyta" after a suggestion to visit Edgeville Dungeon: a page named outright wins. */
+	private boolean namesSomethingElse(String text)
+	{
+		String named = NAVIGATE.matcher(text).replaceAll(" ").trim().replaceAll("^(the|a|an) ", "");
+		SageKnowledge.Entry exact = named.isEmpty() || wiki == null ? null : wiki.named(named, e -> e.p != null && !e.p.isEmpty() || e.np);
+		if (exact == null)
+		{
+			return false;
+		}
+		for (int i = 0; i < suggestedPlaces.size(); i++)
+		{
+			String label = i < suggestedLabels.size() ? SageKnowledge.normalize(suggestedLabels.get(i)) : "";
+			if (suggestedPlaces.get(i).t.equals(exact.t) || label.contains(SageKnowledge.normalize(exact.t)))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
 	private static boolean looksLikeChoice(String text)
 	{
 		if (text.matches(".*\\b(nearest|closest|near|tips?|strategy|guide|drops?|level|weak|hitpoints|hp|worth|reward|rewards|better|stronger|vs|make|buy|sells?|who|what|whats|why|when|how|is|are|does|do)\\b.*"))
@@ -2281,6 +2299,10 @@ class SageChat
 	 */
 	private int chooseSuggestion(String text)
 	{
+		if (namesSomethingElse(text))
+		{
+			return -1;
+		}
 		String t = " " + text + " ";
 		if (t.matches(".*\\b(last|final|bottom)\\b.*"))
 		{
