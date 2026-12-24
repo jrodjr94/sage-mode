@@ -33,6 +33,10 @@ class SageKnowledge
 		List<Area> sp;           // monsters: every area it lives in
 		boolean en;              // "p" is the entrance, because the spot itself has no walkable route
 		boolean np;              // no route can be drawn to it at all
+		Gear eq;                 // items: what wearing it gives
+		List<Recipe> r;          // items: how it's made
+		List<String> sb;         // items: shops that sell it
+		List<String> rw;         // quests: rewards
 		String hint;             // not in the file: what to bring to get in, worked out when navigating
 		boolean qo;              // monsters: only appears during a quest
 		List<List<String>> dt;   // monsters: drop table rows [item, rarity, quantity, "m" if members-only]
@@ -56,6 +60,27 @@ class SageKnowledge
 		}
 	}
 
+	/** Bonuses for wearing an item, in the order stab, slash, crush, magic, ranged (attack then defence), strength, ranged strength, magic damage, prayer. */
+	static class Gear
+	{
+		String sl;                // slot, e.g. "weapon", "2h", "body"
+		List<Integer> b;
+		int sp;                   // ticks per attack; 0 if it isn't a weapon
+		String cs;                // combat style, e.g. "slash sword"
+		Map<String, Integer> rq;  // levels needed
+	}
+
+	static class Recipe
+	{
+		Map<String, Integer> s;   // skill levels
+		double xp;
+		List<List<Object>> m;     // [material, amount]
+		int n;                    // how many it makes; 0 means one
+		String tl;                // tools
+		String at;                // where, e.g. "Furnace"
+		boolean mem;
+	}
+
 	/** One area a monster lives in. */
 	static class Area
 	{
@@ -69,6 +94,7 @@ class SageKnowledge
 		Map<String, Object> meta;
 		List<Entry> entries;
 		List<MoneyGuide> money;        // from the wiki's money making guides
+		Map<String, List<List<Object>>> near; // "bank" -> [x, y, plane, "where"], for finding the nearest
 		List<TrainingGuide> training;  // from the wiki's free-to-play and pay-to-play training guides
 	}
 
@@ -148,6 +174,9 @@ class SageKnowledge
 	private static final double SUGGEST = 25;     // score needed to be offered as "did you mean"
 
 	private final List<Entry> entries;
+	private final Map<String, List<List<Object>>> facilities;
+	private final Map<String, List<Entry>> byName = new HashMap<>(); // titles and nicknames, singular
+	private volatile LanguageModel language;
 	private final List<MoneyGuide> moneyGuides;
 	private final List<TrainingGuide> trainingGuides;
 	private final List<String[]> names = new ArrayList<>();                 // normalised title + nicknames
@@ -160,6 +189,7 @@ class SageKnowledge
 
 	SageKnowledge(Data data)
 	{
+		this.facilities = data == null || data.near == null ? Collections.emptyMap() : data.near;
 		this.moneyGuides = data == null || data.money == null ? Collections.emptyList() : data.money;
 		this.trainingGuides = data == null || data.training == null ? Collections.emptyList() : data.training;
 		this.entries = data == null || data.entries == null ? Collections.emptyList() : data.entries;
@@ -183,6 +213,10 @@ class SageKnowledge
 				}
 			}
 			names.add(list.toArray(new String[0]));
+			for (String n : list)
+			{
+				byName.computeIfAbsent(singular(n), x -> new ArrayList<>(1)).add(e);
+			}
 
 			List<Set<String>> sets = new ArrayList<>();
 			Set<String> indexed = new HashSet<>();
@@ -230,6 +264,43 @@ class SageKnowledge
 	}
 
 	/** The monster's drops as [item title, rarity] pairs, e.g. ["Dragon bones", "Always"]. */
+	/** Lets the scrolls tell everyday English words from names. Optional. */
+	void setLanguage(LanguageModel language)
+	{
+		this.language = language;
+	}
+
+	private static String singular(String name)
+	{
+		int space = name.lastIndexOf(' ') + 1;
+		return name.substring(0, space) + stem(name.substring(space));
+	}
+
+	/** The page with exactly this title or nickname, of the wanted sort. Titles beat nicknames. */
+	Entry named(String phrase, java.util.function.Predicate<Entry> wanted)
+	{
+		String key = singular(normalize(phrase));
+		Entry nick = null;
+		for (Entry e : byName.getOrDefault(key, Collections.emptyList()))
+		{
+			if (wanted.test(e))
+			{
+				if (singular(normalize(e.t)).equals(key))
+				{
+					return e;
+				}
+				nick = nick == null ? e : nick;
+			}
+		}
+		return nick;
+	}
+
+	/** Known spots of a facility like "bank" or "altar" as [x, y, plane, where], or null. */
+	List<List<Object>> near(String what)
+	{
+		return facilities.get(what);
+	}
+
 	List<MoneyGuide> moneyGuides()
 	{
 		return moneyGuides;
@@ -640,7 +711,19 @@ class SageKnowledge
 			{
 				if (n.length() > 1 && !STOP_WORDS.contains(n) && !INTENT_WORDS.contains(n) && q.contains(" " + n + " "))
 				{
-					scores.merge(i, 100.0 + n.length(), Math::max);
+					// "up" is a nickname for Underground Pass, but not in "how do I level up my mining"
+					boolean title = n.equals(names.get(i)[0]);
+					boolean everyday = n.indexOf(' ') < 0 && qTokens.size() > 1 && (title ? isVeryCommon(n, 1200) : isVeryCommon(n, 9000) || n.length() < 4);
+					String kind = entries.get(i).k;
+					if (("topic".equals(kind) || "object".equals(kind)) && !tokens(n).containsAll(qTokens))
+					{
+						// "Slayer" explains the skill, but "is dragon slayer hard" is about something else
+						scores.merge(i, SUGGEST, Math::max);
+					}
+					else if (!everyday)
+					{
+						scores.merge(i, 100.0 + n.length(), Math::max);
+					}
 				}
 			}
 		}
@@ -656,7 +739,7 @@ class SageKnowledge
 				{
 					matches.add(qt);
 				}
-				else if (qt.length() >= 5)
+				else if (qt.length() >= 5 && !isVeryCommon(qt, 15000)) // a real word isn't a typo
 				{
 					for (String key : tokenIndex.keySet())
 					{
@@ -706,6 +789,10 @@ class SageKnowledge
 						// Only part of the name was mentioned ("soul" for "A Soul's Bane"): suggest, don't answer
 						score = Math.min(score, CONFIDENT - 1);
 					}
+					if (questionCoverage < 1 && ("topic".equals(entries.get(i).k) || "object".equals(entries.get(i).k)))
+					{
+						score = Math.min(score, SUGGEST);
+					}
 					scores.merge(i, score, Math::max);
 				}
 			}
@@ -732,7 +819,42 @@ class SageKnowledge
 				others.add(entries.get(i));
 			}
 		}
+		if (best == null && !others.isEmpty() && !worthSuggesting(others.get(0), qTokens))
+		{
+			others.clear(); // better to admit not knowing than to offer three random pages
+		}
 		return new Match(best, others);
+	}
+
+	/** Suggestions should share most of the question's words, or a distinctive one. */
+	private boolean worthSuggesting(Entry e, Set<String> question)
+	{
+		int shared = 0;
+		boolean distinctive = false;
+		Set<String> name = new HashSet<>(tokens(normalize(e.t)));
+		if (e.a != null)
+		{
+			e.a.forEach(a -> name.addAll(tokens(normalize(a))));
+		}
+		for (String q : question)
+		{
+			for (String n : name)
+			{
+				if (n.equals(q) || !isVeryCommon(q, 15000) && closeEnough(q, n))
+				{
+					shared++;
+					distinctive |= !isVeryCommon(q, 6000);
+					break;
+				}
+			}
+		}
+		return distinctive || shared * 2 > question.size();
+	}
+
+	private boolean isVeryCommon(String word, int rank)
+	{
+		LanguageModel l = language;
+		return l != null && l.rank(word) < rank;
 	}
 
 	// ---------------------------------------------------------------- Answers

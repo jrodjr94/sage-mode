@@ -195,6 +195,11 @@ class SageMeaning
 		}
 	}
 
+	LanguageModel language()
+	{
+		return language;
+	}
+
 	static List<String> contentWords(String text)
 	{
 		List<String> words = new ArrayList<>();

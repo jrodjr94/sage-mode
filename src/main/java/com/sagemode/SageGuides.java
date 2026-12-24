@@ -11,11 +11,10 @@ import java.util.Locale;
  */
 final class SageGuides
 {
-	private static final java.util.Random RANDOM = new java.util.Random();
 
 	private static String pick(String... options)
 	{
-		return options[RANDOM.nextInt(options.length)];
+		return Say.pick(options);
 	}
 
 	private SageGuides()

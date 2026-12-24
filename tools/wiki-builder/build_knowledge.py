@@ -213,12 +213,13 @@ def clean(wikicode_or_text):
     text = code.strip_code(normalize=True, collapse=True)
     text = re.sub(r"'{2,}", "", text)          # leftover bold/italic marks
     text = re.sub(r"\s*\n\s*", " ", text)       # one line
-    text = re.sub(r"\(\s*\)", "", text)         # empty brackets left by removed templates
+    text = re.sub(r"\s*\((?:Jagex )?pronunciation:?[^()]*\)", "", text)
+    text = re.sub(r"\([\s,;/]*\)", "", text)         # empty brackets left by removed templates
     text = re.sub(r"\s{2,}", " ", text)
     return text.strip(" ,;")
 
 
-SKILL_ICON = re.compile(r"\{\{\s*(?:SCP|Skill clickpic)\s*\|\s*([A-Za-z ]+?)\s*(?:\|\s*(\d+)\s*(\+?))?\s*(?:\|[^{}]*)?\}\}(\+?)(\s*(?:\[\[)?([A-Za-z]+))?", re.I)
+SKILL_ICON = re.compile(r"\{\{\s*(?:SCP|Skill clickpic)\s*\|\s*([A-Za-z ]+?)\s*(?:\|\s*(\d[\d,]*)\s*(\+?))?\s*(?:\|[^{}]*)?\}\}(\+?)(\s*(?:\[\[)?([A-Za-z]+))?", re.I)
 
 
 def write_out_levels(text):
@@ -422,12 +423,12 @@ def parse_page(title, text):
                     value = param(template, field)
                     if value:
                         fields[field] = value
-        elif name in ("map", "locline"):
+        elif name in ("map", "locline", "objectlocline"):
             here = map_points(template)
             points += here
             under = [] if here else map_points(template, any_map=True)
             dungeon_points += under
-            if name == "locline" and template.has("location"):
+            if name != "map" and template.has("location"):
                 area = clean(template.get("location").value)
                 if area and area not in spawn_areas and len(spawn_areas) < 6:
                     spawn_areas.append(area)
@@ -828,8 +829,8 @@ def build(kinds, limit, refresh):
                     entry["r"] = recipes
             elif kind == "shop":
                 stock = parse_stock(code)
-                if not stock:
-                    continue  # an overview page, not a shop
+                if not stock or re.search(r"historical|unused|discontinued", title, re.I):
+                    continue  # an overview page, or a shop that isn't in the game
                 entry["st"] = stock
             elif kind == "quest":
                 rewards = parse_rewards(code)

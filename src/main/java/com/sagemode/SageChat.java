@@ -3,8 +3,11 @@ package com.sagemode;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -40,6 +43,9 @@ class SageChat
 		String xpToLevel(String skill, int level);
 
 		String skillLevel(String skill);
+
+		/** Experience still needed for a level (0 or less if already there), or -1 if the skill isn't known. */
+		long xpNeeded(String skill, int level);
 
 		/** Real level of a skill, or null if the name isn't a skill. */
 		Integer level(String skill);
@@ -338,7 +344,7 @@ class SageChat
 		{Fact.RECOMMENDED, p("\\b(recommended|recommend|suggested)\\b")},
 		{Fact.START, p("\\b(start|starts|begin|begins|started)\\b")},
 		{Fact.REQUIREMENTS, p("\\b(req|reqs|requirement|requirements|need|needs|needed|required|prereq|prereqs|prerequisites)\\b")},
-		{Fact.DROPS, p("\\b(drop|drops|dropped|where (do|can) i get|how (do|can|would) i (get|obtain|find|farm)|how to (get|obtain|farm)|source of|sources|farm)\\b")},
+		{Fact.DROPS, p("\\b(what gives|who gives|drop|drops|dropped|where (do|can) i get|how (do|can|would) i (get|obtain|find|farm)|how to (get|obtain|farm)|source of|sources|farm)\\b")},
 		{Fact.QUEST_OF_ITEM, p("\\b(which|what) quest\\b")},
 		{Fact.WHERE, p("\\b(where|location|located|find|found|spawn|spawns|lives|live|hang out|hangs out)\\b")},
 	};
@@ -349,7 +355,7 @@ class SageChat
 
 	private String pick(String... options)
 	{
-		return options[random.nextInt(options.length)];
+		return Say.pick(options);
 	}
 
 	private static final String[] JOKES = {
@@ -384,6 +390,7 @@ class SageChat
 	private List<String> suggestedLabels = Collections.emptyList();
 
 	private volatile SageMeaning meaning;
+	private final SageExpert expert = new SageExpert(this);
 	private SageKnowledge wiki; // the scrolls in use for the current message
 
 	void setToolbox(Toolbox toolbox)
@@ -413,6 +420,8 @@ class SageChat
 		pendingQuestion = null;
 		suggestedPlaces = Collections.emptyList();
 		suggestedLabels = Collections.emptyList();
+		said.clear();
+		told.clear();
 	}
 
 	// ================================================================ Entry point
@@ -423,12 +432,12 @@ class SageChat
 		List<String> parts = splitQuestions(message == null ? "" : message);
 		if (parts.size() <= 1)
 		{
-			return remember(respondOne(message, knowledge, knowledgeLoading));
+			return remember(respondFresh(message, knowledge, knowledgeLoading));
 		}
 		StringBuilder out = new StringBuilder();
 		for (String part : parts)
 		{
-			Reply r = respondOne(part, knowledge, knowledgeLoading);
+			Reply r = respondFresh(part, knowledge, knowledgeLoading);
 			if (r.navigate != null || r.stopNavigation)
 			{
 				return r;
@@ -447,6 +456,42 @@ class SageChat
 		if (r.text != null)
 		{
 			lastAnswer = r.text;
+			said.addFirst(r.text);
+			if (said.size() > 150)
+			{
+				said.removeLast();
+			}
+		}
+		return r;
+	}
+
+	private final Deque<String> said = new ArrayDeque<>(); // whole answers given lately, newest first
+
+	/** Answers one question. If the answer comes out word for word like a recent one, has another go at the wording. */
+	private Reply respondFresh(String message, SageKnowledge knowledge, boolean knowledgeLoading)
+	{
+		List<SageKnowledge.Entry> choices = pendingChoices;
+		String question = pendingQuestion;
+		List<SageKnowledge.Entry> places = suggestedPlaces;
+		List<String> labels = suggestedLabels;
+		SageKnowledge.Entry topic = lastTopic;
+		Fact fact = lastFact;
+		Reply r = respondOne(message, knowledge, knowledgeLoading);
+		for (int tries = 0; tries < 3 && r.text != null && said.contains(r.text) && !REPEAT.matcher(clean(message)).matches(); tries++)
+		{
+			pendingChoices = choices;
+			pendingQuestion = question;
+			suggestedPlaces = places;
+			suggestedLabels = labels;
+			lastTopic = topic;
+			lastFact = fact;
+			r = respondOne(message, knowledge, knowledgeLoading);
+		}
+		if (r.text != null && said.contains(r.text) && !REPEAT.matcher(clean(message)).matches())
+		{
+			// There's only one way to put it, so at least own up to repeating it
+			return Reply.say(pick("As I said: ", "Still the same answer: ", "Nothing's changed since you last asked. ", "My scrolls haven't changed their mind: ", "Again? Very well. ",
+				"Same as before, I'm afraid. ", "It bears repeating: ", "Once more, with feeling: ") + r.text);
 		}
 		return r;
 	}
@@ -474,14 +519,27 @@ class SageChat
 		return parts.size() > 3 ? parts.subList(0, 3) : parts;
 	}
 
+	private static final Pattern LEVEL_TARGET = p("^(?:whats |what is |the |how do i |how to |how can i )*(?:best |fastest |quickest |cheapest |easiest |good |afk )*(?:way |ways |method |methods |place |spot )?(?:to |for )*(?:get(?: to)?|train|training|level(?: up)?|levelling|leveling|reach|raise)(?: my)?(?: level)?(?: \\d{1,2})? (attack|strength|defence|defense|ranged|magic|prayer|hitpoints|cooking|fishing|mining|smithing|crafting|woodcutting|firemaking|runecraft|runecrafting|agility|thieving|slayer|farming|herblore|fletching|hunter|construction|combat|melee|sailing)$");
+
 	private Reply respondOne(String message, SageKnowledge knowledge, boolean knowledgeLoading)
 	{
 		wiki = knowledge;
+		if (knowledge != null && meaning != null)
+		{
+			knowledge.setLanguage(meaning.language());
+		}
 		String text = clean(message);
 		if (text.isEmpty())
 		{
 			return Reply.say(pick("Speak up, adventurer! Ask me of places, folk, items, monsters or quests.",
 				"Yes? I'm listening.", "Ask away, traveller."));
+		}
+		// Other ways of putting things he already understands
+		text = text.replaceAll("^am i (?:ready|able|good enough|strong enough|high enough) (?:for|to do|to start) ", "can i do ");
+		Matcher goal = LEVEL_TARGET.matcher(text);
+		if (goal.find())
+		{
+			text = "how do i train " + goal.group(1);
 		}
 		if (STOP_NAVIGATION.matcher(text).matches())
 		{
@@ -533,7 +591,8 @@ class SageChat
 			return Reply.say(pick(OFF_TOPIC_REPLIES));
 		}
 
-		String smallTalk = smallTalk(text, knowledge);
+		String reaction = reaction(text);
+		String smallTalk = reaction != null ? reaction : smallTalk(text, knowledge);
 		if (smallTalk != null)
 		{
 			return Reply.say(smallTalk);
@@ -567,6 +626,21 @@ class SageChat
 			return Reply.say(knowledgeLoading
 				? pick("One moment, I'm still unrolling my scrolls. Ask me again shortly.", "Patience! My scrolls are still being unpacked.")
 				: "My scrolls are empty! Build the wiki knowledge file to fill them.");
+		}
+
+		// Comparisons, recipes, shops, gear, goals... things that take some working out
+		String worked = expert.answer(text, knowledge, toolbox);
+		if (worked != null)
+		{
+			pendingChoices = Collections.emptyList();
+			suggestedPlaces = Collections.emptyList();
+			String guide = expert.places.isEmpty() ? "" : offerToGuide(new LinkedHashMap<>(expert.places));
+			if (expert.topic != null)
+			{
+				lastTopic = expert.topic;
+				lastFact = Fact.SUMMARY;
+			}
+			return Reply.say(worked + guide);
 		}
 
 		String account = accountQuestion(text, knowledge);
@@ -671,7 +745,7 @@ class SageChat
 	 * The areas where this player can fight a monster: no members areas on free worlds, no Wilderness unless
 	 * they're fine with it, and nothing behind an unfinished quest. Empty if there's nowhere to go.
 	 */
-	private List<SageKnowledge.Area> openAreas(SageKnowledge knowledge, SageKnowledge.Entry monster, boolean wildernessOk)
+	List<SageKnowledge.Area> openAreas(SageKnowledge knowledge, SageKnowledge.Entry monster, boolean wildernessOk)
 	{
 		List<SageKnowledge.Area> open = new ArrayList<>();
 		if (monster.qo || !questsDone(monster.q))
@@ -723,7 +797,7 @@ class SageChat
 	}
 
 	/** The open area closest to the player; areas with no coordinates come last. */
-	private static SageKnowledge.Area nearestArea(int[] here, List<SageKnowledge.Area> areas)
+	static SageKnowledge.Area nearestArea(int[] here, List<SageKnowledge.Area> areas)
 	{
 		SageKnowledge.Area best = null;
 		int bestDistance = Integer.MAX_VALUE;
@@ -759,7 +833,7 @@ class SageChat
 		"\\b(needed|required?|requires|must)\\b.*\\b(unlock|enter|access|gate|reach)\\b", Pattern.CASE_INSENSITIVE);
 
 	/** What the scrolls say you need to get in, like Bryophyta's mossy key and a blade for the sewer webs. Null if nothing. */
-	private String whatToBring(SageKnowledge.Entry e)
+	String whatToBring(SageKnowledge.Entry e)
 	{
 		List<SageKnowledge.Entry> pages = new ArrayList<>();
 		pages.add(e);
@@ -844,7 +918,7 @@ class SageChat
 		return toolbox != null && toolbox.membersWorld();
 	}
 
-	private static boolean membersOnly(SageKnowledge.Entry e)
+	static boolean membersOnly(SageKnowledge.Entry e)
 	{
 		String m = e == null ? null : e.field("members");
 		return m != null && m.toLowerCase(Locale.ROOT).startsWith("yes");
@@ -970,6 +1044,13 @@ class SageChat
 				return r;
 			}
 		}
+		for (String w : SageMeaning.contentWords(familiar))
+		{
+			if (w.length() > 3 && m.language().rank(w) > 20000)
+			{
+				return null; // an unusual word is probably a name, so it isn't one of the general questions
+			}
+		}
 		SageMeaning.Match intent = m.closestIntent(familiar);
 		if (intent != null && intent.score >= INTENT_SCORE && intent.margin >= INTENT_MARGIN)
 		{
@@ -1082,10 +1163,199 @@ class SageChat
 				+ passage.entry.t + ": " + passage.text;
 		}
 
-		return pick(
-			"Hmm, that is not written in any scroll I carry. Try asking about a place, person, item, monster or quest.",
-			"My scrolls are silent on that, traveller. Perhaps ask it another way?",
-			"I've no record of that. Try naming the thing you're curious about, like 'where is Hans?'.");
+		return lost(text, knowledge);
+	}
+
+	/** When nothing matched: say which word threw him, and offer a couple of things he can answer right now. */
+	private String lost(String text, SageKnowledge knowledge)
+	{
+		String odd = null;
+		int rarest = -1;
+		SageMeaning m = meaning;
+		for (String w : SageKnowledge.normalize(text).split(" "))
+		{
+			int rank = m == null ? w.length() : m.language().rank(w);
+			if (w.length() > 3 && rank > rarest && !SageKnowledge.STOP_WORDS.contains(w))
+			{
+				rarest = rank;
+				odd = w;
+			}
+		}
+		String opening = odd != null && Say.chance(0.6)
+			? pick("\"" + odd + "\" has me stumped.", "I've searched for \"" + odd + "\" and come up empty.", "Not one scroll mentions \"" + odd + "\" the way you mean it.",
+				"You've lost me at \"" + odd + "\".", "Hmm, \"" + odd + "\"... no, nothing.", "What's this about \"" + odd + "\"? My scrolls don't say.")
+			: pick("You've found a gap in my library.", "That one's beyond my scrolls, I think.", "I didn't quite follow that.", "Even sages get stumped.", "Hmm. I turned three scrolls upside down and still nothing.",
+				"I'm not sure what you're after.", "Say that another way for me?", "My beard and I are both puzzled.");
+		return opening + pick(" I could tell you ", " You could ask me ", " Ask me instead ", " Try me on ", " Things I do know: ") + idea(knowledge) + pick(", or ", ", or maybe ", " or ") + idea(knowledge) + ".";
+	}
+
+	/** Something the Sage can certainly answer, made up fresh from the scrolls each time. */
+	private String idea(SageKnowledge knowledge)
+	{
+		if (toolbox != null && Say.chance(0.35))
+		{
+			return pick("what to kill at your level", "how to make some gold", "which quest to do next", "what your levels let you wear", "what you can cook", "what's near you",
+				"where the nearest bank is", "a goal worth chasing");
+		}
+		List<SageKnowledge.Entry> all = knowledge.entries();
+		for (int tries = 0; tries < 200; tries++)
+		{
+			SageKnowledge.Entry e = all.get(Say.number(all.size()));
+			if (e.s == null || e.t.length() > 24 || e.t.contains("(") || !onMembersWorld() && membersOnly(e) || e.qo)
+			{
+				continue;
+			}
+			switch (e.k == null ? "" : e.k)
+			{
+				case "monster":
+					return pick("what " + e.t + " drops", "how to beat " + e.t, "where " + e.t + " lives");
+				case "quest":
+					return pick("what you get for " + e.t, "whether you can do " + e.t);
+				case "place":
+					return pick("the way to " + e.t, "what lives in " + e.t);
+				case "topic":
+					return "how " + e.t.toLowerCase(Locale.ROOT) + " works";
+				case "item":
+					if (e.r != null)
+					{
+						return "how to make " + e.t.toLowerCase(Locale.ROOT);
+					}
+					if (e.sb != null)
+					{
+						return "who sells " + e.t.toLowerCase(Locale.ROOT);
+					}
+					break;
+				default:
+					break;
+			}
+		}
+		return "what drops dragon bones";
+	}
+
+	/** Reactions to how the player's doing or feeling, and to the Sage's own last answer. */
+	private String reaction(String text)
+	{
+		String about = lastTopic == null ? "" : lastTopic.t;
+		boolean asking = text.matches(".*\\b(how|what|whats|where|which|can|should|if|when|will|who|why|does|do i|is it)\\b.*");
+		if (!asking && text.matches(".*\\b(i|just|finally) (got|found|pulled|received|hit) (a |an |the |my )?.*\\b(rare|drop|pet|purple|unique|gem drop)\\b.*|^(rare drop|got a drop|huge drop|big drop)$"))
+		{
+			return pick("Ooh, let's see it! Was it worth much?", "The gods of luck are with you today.", "Bank it before you do anything silly!", "Ha! That's the feeling we all grind for.", "Congratulations! May the next one be sooner.",
+				"Quick, screenshot it. Nobody ever believes these stories.");
+		}
+		if (!asking && text.matches(".*\\b(i|just|finally) (just |finally )?(levell?ed( up)?|got (a |my )?(level|lvl)( up)?|dinged|hit (level )?\\d+|reached (level )?\\d+|got (to )?\\d+ [a-z]+)\\b.*|^(level up|lvl up|ding)$"))
+		{
+			return pick("Gz! Do I hear fireworks?", "Another level! Your old self would be proud.", "Splendid work. What's the next target?", "Up you go! Ask me for a goal if you want another.", "Congratulations! Those levels add up.",
+				"Well earned. Numbers go up, spirits go up.");
+		}
+		if (text.matches(".*\\b(i|just|finally) (just |finally )?(beat|finished|completed|did|killed|defeated|done with|cleared)\\b.*") && !asking)
+		{
+			SageKnowledge.Match match = wiki == null ? null : wiki.find(text);
+			String deed = match == null || match.entry == null ? "that" : match.entry.t;
+			if (match != null && match.entry != null)
+			{
+				lastTopic = match.entry;
+			}
+			return pick("You beat " + deed + "? Bravo!", "Well done! " + (deed.equals("that") ? "That" : deed) + " is no small thing.", "I'll write it in the scrolls: today, " + deed + " fell.", "Ha! Never doubted you. Well, once.",
+				"Magnificent. Now, what's next?", "One more tale for the tavern. Congratulations!");
+		}
+		if (text.matches(".*\\b(i )?(hate|cant stand|sick of|fed up with|done with|quitting|want to quit) (this|the|osrs|runescape|my|that)\\b.*|^(this game sucks|this sucks|i quit|im done|so annoying|this is annoying|ugh+|argh+)$"))
+		{
+			return pick("One of those days, is it? Put the kettle on; Gielinor can wait.", "Even I throw a scroll across the room sometimes. Want something easy to do instead?", "Take a breather. The goblins aren't going anywhere.",
+				"Sounds like time for a change of scenery. Ask me for a goal and we'll find something fun.", "It'll pass. What went wrong?");
+		}
+		if (text.matches("^(you are |youre |ur |thats |that is |this is )?(wrong|incorrect|not right|not true|false|inaccurate|nonsense|bs|bad info)( .*)?$|^(no )?(thats|that is|youre|you are) (wrong|not right|not true|not what i (asked|meant)|incorrect)\\b.*"))
+		{
+			String t = about.isEmpty() ? "" : " about " + about;
+			return pick("Then I stand corrected. What did you mean?", "Hmm, I may have grabbed the wrong scroll" + t + ". Try giving me the exact name?", "Could be! The wiki's my source, and I can misread a question. Say it another way?",
+				"My apologies. Tell me what you were after and I'll look again.", "Even good scrolls get smudged. What should I have said" + t + "?");
+		}
+		if (text.matches("^(i )?(dont|do not|didnt) (get|understand|follow)( it| that| you| this)?$|^(huh|what|wdym|what do you mean|confused|im confused|that (doesnt|makes no|does not) (make )?(any )?sense|makes no sense|explain|come again|say what)$"))
+		{
+			if (lastTopic != null && wiki != null)
+			{
+				return pick("Let me try again. ", "Put another way: ", "Sorry, I ramble. ", "From the top, then. ") + overview(lastTopic);
+			}
+			return pick("Which part lost you?", "I'll be plainer. What would you like to know?", "Ask me again and I'll keep it simple.");
+		}
+		if (text.matches("^(really|fr|for real|seriously|srsly|no way|are you sure|you sure|is that true|honestly|swear|sure about that|u sure)$"))
+		{
+			return pick("So say the scrolls!", "Truly.", "Would this beard lie to you?", "I read it twice, just to be certain.", "Every word, straight from the wiki.", "I was surprised too.");
+		}
+		if (text.matches("^(ok|okay|alright|cool|nice|great|sweet|aight|sick)( (ok|okay|cool|nice|great|then|bro|bud|man|dude|sage|thanks|sounds good|got it|bet))+$"))
+		{
+			return pick("Right then! What's next?", "Good, good. Anything else?", "Onward!", "You know where to find me.", "Splendid. Off to work, or another question?", "Glad that's settled.");
+		}
+		if (text.matches("^(thanks|thank you|thx|cheers|ty|tysm|appreciate it|much appreciated)( .{1,12})?$"))
+		{
+			return pick("Any time!", "That's what the scrolls are for.", "Glad I could help.", "Think nothing of it.", "You're welcome. Mind how you go!", "The pleasure's mine, truly.", "Of course! Come back whenever you're curious.",
+				"Happy to earn my keep.", "Don't mention it. Well, mention it to other wizards.");
+		}
+		if (text.matches("^(im|i am|feeling|so) (so |really |very )?(lost|stuck|confused|clueless|new|a noob|a beginner|new to this( game)?|new here)$"))
+		{
+			return pick("Everyone starts somewhere. Ask me for a goal and we'll go from there.", "Then you've come to the right wizard. Shall I suggest a quest, or something to fight?", "No shame in it! Try \"what should I do next?\"",
+				"Stick with me. Tell me what you enjoy: fighting, skilling or questing?");
+		}
+		if (text.matches("^(never ?mind|nvm|forget it|forget about it|doesnt matter|nm)$"))
+		{
+			pendingChoices = Collections.emptyList();
+			return pick("As you like. I'm here if it comes back to you.", "Forgotten already!", "No harm done.", "Consider it un-asked.", "Fair enough. Something else?");
+		}
+		return null;
+	}
+
+	// ================================================================ Telling, without repeating
+
+	private static final class Told
+	{
+		final Set<String> sentences = new HashSet<>();
+		long when;
+	}
+
+	private final Map<String, Told> told = new HashMap<>();
+	private static final long FORGET_AFTER = 20 * 60_000L;
+
+	/** What the scrolls say about something. Asked again soon after, he goes on to the parts he hasn't mentioned yet. */
+	String tell(SageKnowledge.Entry e)
+	{
+		long now = System.currentTimeMillis();
+		Told t = told.get(e.t);
+		if (t == null || now - t.when > FORGET_AFTER)
+		{
+			t = new Told();
+			told.put(e.t, t);
+		}
+		t.when = now;
+		if (t.sentences.isEmpty())
+		{
+			t.sentences.addAll(sentences(e.s));
+			return overview(e);
+		}
+		List<String> next = new ArrayList<>();
+		int length = 0;
+		for (String sentence : sentences(e.x))
+		{
+			if (!t.sentences.contains(sentence) && sentence.length() > 20 && (next.isEmpty() || length + sentence.length() < 300))
+			{
+				next.add(sentence);
+				length += sentence.length();
+			}
+			if (next.size() == 2)
+			{
+				break;
+			}
+		}
+		if (next.isEmpty())
+		{
+			told.remove(e.t);
+			return pick("I've told you all I know about " + e.t + ". In short: ", "Back to the start on " + e.t + ". ", "That's my whole scroll on " + e.t + ", so here it is again. ") + overview(e);
+		}
+		t.sentences.addAll(next);
+		return pick("What else... ", "On " + e.t + ", there's more. ", "I didn't mention this about " + e.t + ". ", "Reading on: ", "The scroll continues. ", "Another thing about " + e.t + ". ", "Digging deeper: ") + String.join(" ", next);
+	}
+
+	private static List<String> sentences(String text)
+	{
+		return text == null ? Collections.emptyList() : Arrays.asList(text.split("(?<=[.!?])(?<!e\\.g\\.|i\\.e\\.)\\s+(?=[A-Z\"'])"));
 	}
 
 	private static Fact detectFact(String text)
@@ -1121,21 +1391,24 @@ class SageChat
 			case WHERE:
 				if ((value = e.field("location")) != null)
 				{
-					return pick("You'll find " + t + " at " + value + ".", t + " can be found at " + value + ".",
-						t + "? Look around " + value + ".") + navHint(e);
+					return pick("You'll find " + t + " at " + value + ".", t + " can be found at " + value + ".", t + "? Look around " + value + ".", "Head for " + value + "; that's where " + t + " is.",
+						"Last I read, " + t + " was at " + value + ".", value + ". Can't miss it.") + navHint(e);
 				}
 				if ((value = areaNames(e)) != null)
 				{
-					return pick(t + " can be found around " + value + ".", "Look for " + t + " in " + value + ".",
-						"You'll find " + t + " at " + value + ".") + navHint(e);
+					return pick(t + " can be found around " + value + ".", "Look for " + t + " in " + value + ".", "You'll find " + t + " at " + value + ".", "Try one of these: " + value + ".",
+						t + " turns up in " + value + ".", "Plenty of " + t + " around " + value + ".") + navHint(e);
 				}
 				if (kind.equals("quest") && (value = e.field("start")) != null)
 				{
 					return pick("To start " + t + ": ", t + " begins here: ") + value + navHint(e);
 				}
-				if (kind.equals("item") && e.d != null && !e.d.isEmpty())
+				if (kind.equals("item") && (e.d != null && !e.d.isEmpty() || e.sb != null || e.r != null))
 				{
-					return t + " isn't found in one place, but it's dropped by " + join(e.d, 5) + ".";
+					String shop = e.sb == null ? null : expert.answer("where can i buy " + t.toLowerCase(Locale.ROOT), wiki, toolbox);
+					String made = e.r == null ? null : expert.answer("how do i make " + t.toLowerCase(Locale.ROOT), wiki, toolbox);
+					String dropped = e.d == null || e.d.isEmpty() ? null : dropsAnswer(e);
+					return shop != null ? shop + (dropped == null ? "" : pick(" Or fight for it: ", " Monsters carry it too. ", " Prefer a fight? ") + dropped) : dropped != null ? dropped : made != null ? made : missing("where to find " + t, e);
 				}
 				if (e.p != null && !e.p.isEmpty())
 				{
@@ -1172,10 +1445,11 @@ class SageChat
 				{
 					return missing("the combat level of " + t, e);
 				}
-				return pick(t + " is combat level " + value + ".", "Combat level " + value + ".") + compareCombat(value);
+				return pick(t + " is combat level " + value + ".", "Combat level " + value + ".", "Level " + value + ", that one.", "My scrolls have " + t + " at level " + value + ".", t + "? Level " + value + ".") + compareCombat(value);
 			case HITPOINTS:
 				return (value = e.field("hitpoints")) != null
-					? pick(t + " has " + value + " hitpoints.", "It has " + value + " hitpoints.")
+					? pick(t + " has " + value + " hitpoints.", "It has " + value + " hitpoints.", value + " hitpoints stand between you and the loot.", "You'll be chewing through " + value + " hitpoints.",
+						value + ", if my scroll's right.", "Count on " + value + " hitpoints.")
 					: missing("how many hitpoints " + t + " has", e);
 			case SLAYER:
 				if ((value = e.field("slaylvl")) == null)
@@ -1193,9 +1467,14 @@ class SageChat
 					? pick(t + " is aggressive, so it'll attack you on sight.", "Yes, " + t + " will attack first. Stay sharp.")
 					: pick(t + " isn't aggressive; it won't attack unless you do.", "No, " + t + " leaves you alone unless provoked.");
 			case STYLE:
-				return (value = e.field("attack style")) != null
-					? pick(t + " attacks with " + value + ".", "It fights with " + value + ".")
-					: missing("how " + t + " fights", e);
+				String weak = SageExpert.weakness(e);
+				value = e.field("attack style");
+				if (value == null && weak == null)
+				{
+					return missing("how " + t + " fights", e);
+				}
+				return (weak == null ? "" : weak + " ") + (value == null ? "" : pick(t + " attacks with " + value + ".", "It fights with " + value + ".", "Expect " + value.toLowerCase(Locale.ROOT) + " attacks from it.",
+					"As for how it hits you: " + value.toLowerCase(Locale.ROOT) + "."));
 			case LENGTH:
 				return (value = e.field("length")) != null
 					? pick(t + " is " + value.toLowerCase(Locale.ROOT) + " in length.", "Length: " + value + ".")
@@ -1247,6 +1526,11 @@ class SageChat
 	}
 
 	private String summaryOf(SageKnowledge.Entry e)
+	{
+		return tell(e);
+	}
+
+	private String overview(SageKnowledge.Entry e)
 	{
 		StringBuilder out = new StringBuilder(e.s != null ? e.s : e.t + ".");
 		String kind = e.k == null ? "" : e.k;
@@ -1850,7 +2134,7 @@ class SageChat
 	}
 
 	/** Expected Grand Exchange value of one kill's drops (rarity x price), from the drop tables we store. */
-	private long expectedLoot(SageKnowledge knowledge, SageKnowledge.Entry monster)
+	long expectedLoot(SageKnowledge knowledge, SageKnowledge.Entry monster)
 	{
 		double total = 0;
 		boolean members = toolbox.membersWorld();
@@ -1879,7 +2163,7 @@ class SageChat
 	}
 
 	/** Rough walking distance in tiles to the nearest spawn; underground maps are shifted back to the surface. */
-	private static int distanceTo(int[] here, List<int[]> points)
+	static int distanceTo(int[] here, List<int[]> points)
 	{
 		if (here == null || points == null || points.isEmpty())
 		{
@@ -1951,6 +2235,10 @@ class SageChat
 	/** A short reply that picks from the list rather than asking something new. */
 	private static boolean looksLikeChoice(String text)
 	{
+		if (text.matches(".*\\b(nearest|closest|near|tips?|strategy|guide|drops?|level|weak|hitpoints|hp|worth|reward|rewards|better|stronger|vs|make|buy|sells?|who|what|whats|why|when|how|is|are|does|do)\\b.*"))
+		{
+			return false; // a new question that happens to name one of the suggestions
+		}
 		if (GO_THERE.matcher(text).matches() || CHOICE_VERBS.matcher(text).find())
 		{
 			return true;
@@ -2127,7 +2415,7 @@ class SageChat
 		{
 			return pick("Today is ", "It's ") + LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy")) + ".";
 		}
-		if (knowledge != null && text.matches(".*\\b(fun fact|random fact|did you know|teach me something|tell me something|surprise me|interesting fact|tell me a fact)\\b.*"))
+		if (knowledge != null && !text.matches(".*\\b(something|fact) (about|on) \\w+.*") && text.matches(".*\\b(fun fact|random fact|did you know|teach me something|tell me something|surprise me|interesting fact|tell me a fact)\\b.*"))
 		{
 			return randomFact(knowledge);
 		}

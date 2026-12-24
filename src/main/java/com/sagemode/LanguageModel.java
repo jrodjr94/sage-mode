@@ -17,6 +17,7 @@ import java.util.Map;
 class LanguageModel
 {
 	private final Map<String, byte[]> vectors;
+	private final Map<String, Integer> ranks = new HashMap<>(); // 0 = the most common word
 	private final int dims;
 	private final Map<String, List<String>> synonyms;
 
@@ -40,15 +41,26 @@ class LanguageModel
 		int count = data.readInt();
 		int dims = data.readInt();
 		Map<String, byte[]> vectors = new HashMap<>(count * 2);
+		Map<String, Integer> ranks = new HashMap<>(count * 2);
 		for (int i = 0; i < count; i++)
 		{
 			byte[] word = new byte[data.readUnsignedByte()];
 			data.readFully(word);
 			byte[] vector = new byte[dims];
 			data.readFully(vector);
-			vectors.put(new String(word, StandardCharsets.UTF_8), vector);
+			String w = new String(word, StandardCharsets.UTF_8);
+			vectors.put(w, vector);
+			ranks.put(w, i);
 		}
-		return new LanguageModel(vectors, dims, synonyms);
+		LanguageModel model = new LanguageModel(vectors, dims, synonyms);
+		model.ranks.putAll(ranks);
+		return model;
+	}
+
+	/** How common a word is: 0 is the most common, large numbers are rare or unknown. */
+	int rank(String word)
+	{
+		return ranks.getOrDefault(word, Integer.MAX_VALUE);
 	}
 
 	int size()

@@ -523,6 +523,13 @@ class AccountTools implements SageChat.Toolbox
 	}
 
 	@Override
+	public long xpNeeded(String skillName, int level)
+	{
+		Skill skill = skillByName(skillName);
+		return skill == null || level < 2 || level > Experience.MAX_REAL_LEVEL ? -1 : Experience.getXpForLevel(level) - client.getSkillExperience(skill);
+	}
+
+	@Override
 	public String skillLevel(String skillName)
 	{
 		Skill skill = skillByName(skillName);

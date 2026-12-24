@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
 import net.runelite.api.WorldType;
@@ -43,7 +42,6 @@ class SageNavigator
 		"usePoh", "usePohFairyRing", "usePohObelisk", "usePohSpiritTree", "useSailingMoves",
 	};
 
-	private final Random random = new Random();
 	private final Client client;
 	private final EventBus eventBus;
 	private final ConfigManager configManager;
@@ -55,7 +53,7 @@ class SageNavigator
 
 	private String pick(String... options)
 	{
-		return options[random.nextInt(options.length)];
+		return Say.pick(options);
 	}
 
 	SageNavigator(Client client, EventBus eventBus, ConfigManager configManager)
