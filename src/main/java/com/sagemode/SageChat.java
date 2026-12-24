@@ -755,9 +755,59 @@ class SageChat
 		return names.isEmpty() ? e.field("spawns") : join(names, 6);
 	}
 
+	private static final Pattern NEEDED = Pattern.compile(
+		"\\b(needed|required?|requires|must)\\b.*\\b(unlock|enter|access|gate|reach)\\b", Pattern.CASE_INSENSITIVE);
+
+	/** What the scrolls say you need to get in, like Bryophyta's mossy key and a blade for the sewer webs. Null if nothing. */
+	private String whatToBring(SageKnowledge.Entry e)
+	{
+		List<SageKnowledge.Entry> pages = new ArrayList<>();
+		pages.add(e);
+		for (SageKnowledge.Area area : areasOf(e))
+		{
+			for (String part : area.n.split("[():,]"))
+			{
+				SageKnowledge.Entry place = wiki == null ? null : wiki.byTitle(part.trim());
+				if (place != null && place != e && "place".equals(place.k) && !pages.contains(place))
+				{
+					pages.add(place);
+				}
+			}
+		}
+		List<String> needs = new ArrayList<>();
+		for (SageKnowledge.Entry page : pages)
+		{
+			String text = page.x != null ? page.x : page.s;
+			if (text == null)
+			{
+				continue;
+			}
+			for (String sentence : text.split("(?<=[.!?])(?<!e\\.g\\.|i\\.e\\.)\\s+(?=[A-Z])"))
+			{
+				if (sentence.length() < 260 && NEEDED.matcher(sentence).find())
+				{
+					needs.add(sentence.trim());
+					break; // one per page is plenty
+				}
+			}
+		}
+		return needs.isEmpty() ? null : String.join(" ", needs);
+	}
+
 	/** The entry to navigate to: for monsters, only the spots this player can actually use. */
 	private SageKnowledge.Entry reachable(SageKnowledge.Entry e)
 	{
+		if (e.en)
+		{
+			SageKnowledge.Entry entrance = new SageKnowledge.Entry();
+			entrance.t = e.t;
+			entrance.k = e.k;
+			entrance.f = e.f;
+			entrance.p = e.p;
+			entrance.en = true;
+			entrance.hint = whatToBring(e);
+			return entrance;
+		}
 		if (wiki == null || e.sp == null || e.sp.isEmpty())
 		{
 			return e;
@@ -1365,6 +1415,14 @@ class SageChat
 					return Reply.guideTo(reachable(dropper));
 				}
 			}
+		}
+		if (target.np)
+		{
+			String area = areaNames(target);
+			String where = area != null ? area : target.field("location");
+			return Reply.say(pick("There's no path I can draw to " + target.t + ". ", "My map has no walkable route to " + target.t + ". ",
+				"I can't mark a trail to " + target.t + ", I'm afraid. ")
+				+ (where != null ? "My scrolls place it here: " + where + "." : summaryOf(target)));
 		}
 		if (target.p == null || target.p.isEmpty())
 		{

@@ -31,6 +31,9 @@ class SageKnowledge
 		String x;                // more of the page's text, for full-text search
 		List<String> q;          // quests needed to get in or fight here (places, monsters)
 		List<Area> sp;           // monsters: every area it lives in
+		boolean en;              // "p" is the entrance, because the spot itself has no walkable route
+		boolean np;              // no route can be drawn to it at all
+		String hint;             // not in the file: what to bring to get in, worked out when navigating
 		boolean qo;              // monsters: only appears during a quest
 		List<List<String>> dt;   // monsters: drop table rows [item, rarity, quantity, "m" if members-only]
 

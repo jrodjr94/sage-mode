@@ -27,6 +27,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import walkable
+
 try:
     import mwparserfromhell
     import requests
@@ -742,6 +744,7 @@ def main():
 
     started = time.time()
     entries = build(kinds, args.limit, args.refresh)
+    print("  " + ", ".join(f"{n} {what}" for what, n in walkable.fix_locations(entries, walkable.load()).items()))
     money, training = build_guides(Wiki(refresh=args.refresh), args.limit)
 
     data = {

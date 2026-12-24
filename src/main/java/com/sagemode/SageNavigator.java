@@ -139,7 +139,7 @@ class SageNavigator
 		stop(); // replace any earlier guidance
 		WorldPoint nearest = nearest(points, here);
 		destination = nearest;
-		destinationName = entry.t;
+		destinationName = entry.en && !"place".equals(entry.k) ? "the way in to " + entry.t : entry.t;
 
 		checkForShortestPath();
 		if (shortestPathAvailable)
@@ -170,6 +170,14 @@ class SageNavigator
 			usingShortestPath = true;
 			String spots = points.size() > 1 ? " (the quickest of the " + points.size() + " spots I know)" : "";
 			String f2p = freeWorld ? ", using only free-to-play routes" : "";
+			if (entry.en && !"place".equals(entry.k))
+			{
+				return pick("No path leads right up to " + entry.t + ", so I've marked the way to the nearest entrance I know" + f2p + ".",
+					entry.t + " waits somewhere my path can't follow, so I'll take you to the way in" + f2p + ".",
+					"I can get you as far as the entrance for " + entry.t + f2p + ". Follow the path.")
+					+ (entry.hint != null ? pick(" Before you go: ", " Mind this: ", " A word of advice: ") + entry.hint : "")
+					+ " Say \"stop\" to clear the path.";
+			}
 			return pick("I've marked the way to " + entry.t + spots + f2p + ". Follow the path; say \"stop\" to clear it.",
 				"Off you go! The path to " + entry.t + spots + " is marked" + f2p + ". Say \"stop\" if you change your mind.",
 				"Follow the trail I've laid to " + entry.t + spots + f2p + ". Tell me \"stop\" to clear it.",
