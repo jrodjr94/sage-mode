@@ -992,7 +992,8 @@ class SageExpert
 		}
 		String word = m.group(1);
 		// "how good is the rune scimitar" names an item: leave that to the look-up
-		if (wiki.find(text).entry != null && wiki.find(text).entry.eq != null)
+		SageKnowledge.Entry mentioned = wiki.find(text).entry;
+		if (mentioned != null && mentioned.eq != null && (" " + text + " ").contains(" " + SageKnowledge.normalize(mentioned.t) + " "))
 		{
 			return null;
 		}

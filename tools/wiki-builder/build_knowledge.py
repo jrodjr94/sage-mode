@@ -494,7 +494,7 @@ def parse_equipment(code, raw):
         needs = {}
         text = lead_text(code) or ""
         for sentence in re.split(r"(?<=[.!?])\s+", text):
-            if re.search(r"\b(wear\w*|wield\w*|equip\w*|worn|used?|using)\b", sentence, re.I) and re.search(r"requir|need|must|level", sentence, re.I):
+            if re.search(r"\b(wear\w*|wield\w*|equip\w*|worn|used?|using)\b", sentence, re.I) and re.search(r"requir|need|must|level|only|with at least", sentence, re.I):
                 for skill in ("Attack", "Strength", "Defence", "Ranged", "Magic", "Prayer", "Hitpoints", "Slayer"):
                     m = re.search(r"(?:level )?(\d{1,2}) (?:(?:Attack|Strength|Defence|Ranged|Magic|Prayer|Hitpoints),? (?:and )?)*" + skill, sentence) \
                         or re.search(skill + r" level of (?:at least )?(\d{1,2})", sentence)

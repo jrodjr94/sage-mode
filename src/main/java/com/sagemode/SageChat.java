@@ -1223,7 +1223,7 @@ class SageChat
 		for (int tries = 0; tries < 200; tries++)
 		{
 			SageKnowledge.Entry e = all.get(Say.number(all.size()));
-			if (e.s == null || e.t.length() > 24 || e.t.contains("(") || !onMembersWorld() && membersOnly(e) || e.qo)
+			if (e.s == null || e.t.length() > 24 || e.t.matches(".*[(/\\d].*") || !onMembersWorld() && membersOnly(e) || e.qo)
 			{
 				continue;
 			}
@@ -1673,8 +1673,12 @@ class SageChat
 		// "take me there" / "take me to the chickens" right after a recommendation
 		if (!suggestedPlaces.isEmpty())
 		{
-			int index = chooseSuggestion(text);
-			if (index < 0 && (GO_THERE.matcher(text).matches() || text.matches(".*\\b(there|it|that one|that place)$")))
+			// A place, monster or person named outright wins over whatever was suggested before
+			String named = NAVIGATE.matcher(text).replaceAll(" ").trim();
+			SageKnowledge.Entry exact = named.isEmpty() ? null : knowledge.named(named, e -> e.p != null && !e.p.isEmpty() || e.np);
+			boolean elsewhere = exact != null && suggestedPlaces.stream().noneMatch(s -> s.t.equals(exact.t));
+			int index = elsewhere ? -1 : chooseSuggestion(text);
+			if (index < 0 && !elsewhere && (GO_THERE.matcher(text).matches() || text.matches(".*\\b(there|it|that one|that place)$")))
 			{
 				index = 0;
 			}
@@ -2339,7 +2343,7 @@ class SageChat
 			if (hits > bestHits)
 			{
 				bestHits = hits;
-				best = i;
+				best = hits * 2 >= words.size() ? i : -1;
 			}
 		}
 		return best;
