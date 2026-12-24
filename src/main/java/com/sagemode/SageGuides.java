@@ -255,26 +255,38 @@ final class SageGuides
 		others = new ArrayList<>(others.subList(0, Math.min(2, others.size())));
 		others.sort((a, b) -> Long.compare((long) b[1], (long) a[1]));
 		shown.addAll(others);
+		List<String> noPlace = new ArrayList<>();
 		for (Object[] r : shown)
 		{
 			SageKnowledge.MoneyGuide g = (SageKnowledge.MoneyGuide) r[0];
-			String where = null;
-			if (g.links != null)
+			SageKnowledge.Entry place = null;
+			SageKnowledge.Entry monster = null;
+			for (String link : g.links == null ? java.util.Collections.<String>emptyList() : g.links)
 			{
-				for (String link : g.links)
+				SageKnowledge.Entry e = knowledge.byTitle(link);
+				if (e == null || e.p == null || e.p.isEmpty())
 				{
-					SageKnowledge.Entry e = knowledge.byTitle(link);
-					if (e != null && e.p != null && !e.p.isEmpty() && ("place".equals(e.k) || "monster".equals(e.k)))
-					{
-						places.putIfAbsent(e, g.t);
-						where = where == null && "place".equals(e.k) ? e.t : where;
-					}
+					continue;
 				}
+				place = place == null && "place".equals(e.k) ? e : place;
+				monster = monster == null && "monster".equals(e.k) && g.t.toLowerCase(Locale.ROOT).contains(e.t.toLowerCase(Locale.ROOT)) ? e : monster;
 			}
 			long supplies = (long) r[2];
-			out.add(g.t + " (about " + shortGp((long) r[1]) + " an hour" + (where != null ? ", " + where : "") + (g.w ? ", takes you into the Wilderness" : "")
-				+ (supplies >= 20_000 ? ", but you'd need about " + shortGp(supplies) + " of supplies an hour" : "") + ")");
+			String line = g.t + " (about " + shortGp((long) r[1]) + " an hour" + (place != null ? ", " + place.t : "") + (g.w ? ", takes you into the Wilderness" : "")
+				+ (supplies >= 20_000 ? ", but you'd need about " + shortGp(supplies) + " of supplies an hour" : "") + ")";
+			// One destination per method, in the order they're listed, so "the 2nd one" means the second method
+			SageKnowledge.Entry target = monster != null ? monster : place;
+			if (target == null || places.containsKey(target))
+			{
+				noPlace.add(line);
+			}
+			else
+			{
+				places.put(target, g.t);
+				out.add(line);
+			}
 		}
+		out.addAll(noPlace);
 		return out;
 	}
 
