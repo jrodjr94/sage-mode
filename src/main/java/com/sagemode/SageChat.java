@@ -1171,7 +1171,7 @@ class SageChat
 			{
 				titles.add(e.t);
 			}
-			return pick("I'm not certain what you mean. Did you mean ", "Hmm, do you mean ", "Perhaps you mean ")
+			return pick("I'm not certain what you mean. Did you mean ", "Hmm, do you mean ", "Perhaps you mean ", "Help an old man out: is it ", "I have a few scrolls that might fit. ", "Close to something I know. Could it be ", "Which one: ", "My ears aren't what they were. Did you say ")
 				+ orList(titles) + "?";
 		}
 

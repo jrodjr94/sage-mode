@@ -878,7 +878,7 @@ class SageKnowledge
 		{
 			for (String n : name)
 			{
-				if (n.equals(q) || !isVeryCommon(q, 15000) && closeEnough(q, n))
+				if (n.equals(q) || q.length() >= 6 && !isVeryCommon(q, 15000) && closeEnough(q, n))
 				{
 					shared++;
 					distinctive |= !isVeryCommon(q, 6000);

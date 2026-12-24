@@ -48,6 +48,11 @@ Sage Aldric answers from `src/main/resources/com/sagemode/knowledge.json.gz`, bu
 [Old School RuneScape Wiki](https://oldschool.runescape.wiki/) by `tools/wiki-builder`.
 Wiki content is licensed [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/).
 
+He also works things out from recipes, shop stock, equipment stats and quest rewards: "which is better, rune platebody or
+rune chainbody?", "how do I make a steel bar?", "who sells buckets?", "what weapon should I use?", "nearest bank", "how do I
+beat Obor?", "give me a goal". He remembers his recent wording and avoids repeating it, and if you ask about the same thing
+again he moves on to parts of the page he hasn't mentioned yet.
+
 Map points are checked against the walkable tiles in the [Shortest Path](https://github.com/Skretzo/shortest-path)
 plugin's data (BSD 2-Clause) while building, so routes lead somewhere you can actually walk to.
 

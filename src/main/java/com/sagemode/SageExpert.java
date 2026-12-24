@@ -39,9 +39,9 @@ class SageExpert
 	private static final Pattern REWARDS = p("\\b(rewards?|what do " + ME + " get (?:from|for|out of)|what (?:does|do|will) .* (?:unlock|give)|unlocks?|worth doing|why should i do|point of doing)\\b");
 	private static final Pattern HOW_TO_KILL = p("\\b(?:how (?:do|can|should|would|to) ?" + ME + "? ?(?:kill|beat|fight|defeat|solo|slay|do)|tips?|strategy|strat|strats|advice|guide|best way to (?:kill|beat|fight)|what should i (?:bring|use|take)|what to bring|prepare|ready) ?(?:for|on|to|against|with)? (.+)");
 	private static final Pattern HOW_MANY = p("\\bhow many (.+?) (?:kills )?(?:to|until|till|for|before|do i need|would it take)\\b(.*)");
-	private static final Pattern LEVEL_GOAL = p("\\b(whats the (?:move|play|plan)|what do i do|?:how (?:long|fast|quick|much|many|far|close)|when (?:will|do|can)|time)\\b.*?\\b(\\d{1,2})\\b");
+	private static final Pattern LEVEL_GOAL = p("\\b(?:how (?:long|fast|quick|much|many|far|close)|when (?:will|do|can)|time)\\b.*?\\b(\\d{1,2})\\b");
 	private static final Pattern AFFORD = p("\\b(?:can i afford|have enough (?:gp|money|gold|coins)? ?(?:for|to buy)|am i able to buy|enough for) (.+)");
-	private static final Pattern GOAL = p("\\b(give me a goal|set me a goal|new goal|next goal|what should i work on|whats next for me|what is next for me|what next for me|what now|what should i aim for|what am i missing|how do i progress|what should i do next|where do i go from here|next step)\\b");
+	private static final Pattern GOAL = p("\\b(whats the (?:move|play|plan)|give me a goal|set me a goal|new goal|next goal|what should i work on|whats next for me|what is next for me|what next for me|what now|what should i aim for|what am i missing|how do i progress|what should i do next|where do i go from here|next step)\\b");
 	private static final Pattern QUEST_PICK = p("\\b(easiest|easy|first|best|quick|quickest|fastest|short|most xp|good|next)\\b.*\\bquests?\\b|\\bquests?\\b.*\\b(easiest|first|best|most xp|most experience|give the most|good xp)\\b");
 
 	/** Everyday words for how the game works -> the scroll that explains it. */
